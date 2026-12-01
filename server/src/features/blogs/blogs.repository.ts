@@ -30,7 +30,7 @@ function blogCard(eb: BlogRow) {
     'author.user_id as author_id',
     'author.name as author_name',
     'author.occupation as author_occupation',
-    'author.avatar_url as author_avatar_url',
+    'author.avatar_key as author_avatar_key',
     jsonArrayFrom(
       eb
         .selectFrom('blogs_categories as bc')
@@ -167,7 +167,7 @@ export function selectQueryBlogs(db: Db, blogId?: string) {
       'author.user_id as author_id',
       'author.name as author_name',
       'author.occupation as author_occupation',
-      'author.avatar_url as author_avatar_url',
+      'author.avatar_key as author_avatar_key',
       jsonObjectFrom(
         eb
           .selectFrom('blogs_categories as bc')

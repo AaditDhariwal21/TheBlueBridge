@@ -9,8 +9,8 @@ import type {
   AdminActionEntry,
   AdminMember,
   AdminMemberSummary,
+  AdminOverview,
   MemberFilters,
-  PendingCounts,
   PromoteInput,
 } from './types';
 
@@ -35,9 +35,8 @@ function pageParams(
   return params.toString();
 }
 
-export async function fetchOverview(signal: AbortSignal): Promise<PendingCounts> {
-  const data = (await adminRequest('/overview', { signal })) as { pending: PendingCounts };
-  return data.pending;
+export async function fetchOverview(signal: AbortSignal): Promise<AdminOverview> {
+  return (await adminRequest('/overview', { signal })) as AdminOverview;
 }
 
 export async function fetchMembers(

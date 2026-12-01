@@ -17,6 +17,7 @@ import {
   type TestDatabase,
 } from '../support/database.ts';
 import { categoryId, insertBlog, insertUser, type TestUser } from '../support/fixtures.ts';
+import { serviceDeps } from '../support/testApp.ts';
 
 /** The admin action log's guarantees, checked against the database itself. */
 describe('admin action log', { skip: skipWithoutDatabase }, () => {
@@ -46,7 +47,7 @@ describe('admin action log', { skip: skipWithoutDatabase }, () => {
 
   async function writeEntry(): Promise<string> {
     const applicant = await insertUser(t.db, { status: 'pending', name: 'Priya' });
-    await approveMember(t.db, viewer, applicant.id, 'Checked');
+    await approveMember(serviceDeps(t.db), viewer, applicant.id, 'Checked');
     const row = await t.db
       .selectFrom('admin_action_logs')
       .select('log_id')
@@ -139,7 +140,7 @@ describe('admin action log', { skip: skipWithoutDatabase }, () => {
       try {
         for (const decide of [approveMember, rejectMember]) {
           const applicant = await insertUser(t.db, { status: 'pending', name: 'Refused' });
-          const error = await pgError(decide(t.db, viewer, applicant.id, 'A note'));
+          const error = await pgError(decide(serviceDeps(t.db), viewer, applicant.id, 'A note'));
           assert.equal(error.constraint, 'test_refuse_label');
 
           const row = await t.db
@@ -203,7 +204,7 @@ describe('admin action log', { skip: skipWithoutDatabase }, () => {
       );
 
       let settled = false;
-      const racing = approveMember(t.db, viewer, applicant.id, null).finally(() => {
+      const racing = approveMember(serviceDeps(t.db), viewer, applicant.id, null).finally(() => {
         settled = true;
       });
       racing.catch(() => null); // inspected below

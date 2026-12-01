@@ -104,6 +104,16 @@ function canChangeRole(
   );
 }
 
+/** Upload, replace or remove one's own profile photo: any approved account. */
+export function canChangeAvatar(actor: Pick<Actor, 'status'> | null): boolean {
+  return actor?.status === 'approved';
+}
+
+/** Ask an admin to change one's categories: approved ambassadors only. */
+export function canRequestCategoryChange(actor: Pick<Actor, 'role' | 'status'> | null): boolean {
+  return actor?.status === 'approved' && actor.role === 'ambassador';
+}
+
 /** Send a new application after a rejection. Admins are never applicants. */
 export function canReapply(actor: Pick<Actor, 'role' | 'status'> | null): boolean {
   return actor?.status === 'rejected' && actor.role !== 'admin';

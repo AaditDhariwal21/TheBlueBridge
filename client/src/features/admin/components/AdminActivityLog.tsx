@@ -9,7 +9,7 @@ import { cn } from '../../../lib/cn';
 import { usePagedList } from '../../../lib/usePagedList';
 import { RelativeTime } from '../../blogs/components/shared/RelativeTime';
 import { ADMIN_PAGE_SIZE, fetchActivity } from '../api';
-import { ACTION_LABELS, describeRoleChange } from '../paths';
+import { ACTION_LABELS, describeDetails } from '../paths';
 import type { AdminAction, AdminActionEntry } from '../types';
 
 const ACTIONS = Object.keys(ACTION_LABELS) as AdminAction[];
@@ -111,7 +111,7 @@ function LogEntry({ entry }: { entry: AdminActionEntry }) {
           <span className="font-medium">{target}</span>
         </p>
         {entry.details && (
-          <p className="mt-1 text-sm text-text-muted">{describeRoleChange(entry.details)}</p>
+          <p className="mt-1 text-sm text-text-muted">{describeDetails(entry.details)}</p>
         )}
         {entry.reason && (
           <p className="mt-1 text-sm wrap-break-word text-text-muted">Reason: {entry.reason}</p>

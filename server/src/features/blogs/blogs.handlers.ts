@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 
 import type { Db } from '../../db/schema.ts';
+import type { AvatarStorage } from '../../lib/avatarStorage.ts';
 import { parseInput } from '../../lib/validation.ts';
 import { viewerOf } from '../../middleware/authenticate.ts';
 import { adminReasonBody } from '../adminLog/adminLog.schemas.ts';
@@ -19,56 +20,59 @@ import {
 
 interface Deps {
   db: Db;
+  avatars: AvatarStorage;
 }
 type ById = RequestHandler<{ blogId: string }>;
 
-export function listFeedHandler({ db }: Deps): RequestHandler {
+export function listFeedHandler({ db, avatars }: Deps): RequestHandler {
   return async (req, res) => {
-    res.json(await listFeed(db, parseInput(feedQuery, req.query)));
+    res.json(await listFeed(db, avatars.urlOf, parseInput(feedQuery, req.query)));
   };
 }
 
-export function getBlogHandler({ db }: Deps): ById {
+export function getBlogHandler({ db, avatars }: Deps): ById {
   return async (req, res) => {
-    res.json({ blog: await getBlog(db, req.params.blogId) });
+    res.json({ blog: await getBlog(db, avatars.urlOf, req.params.blogId) });
   };
 }
 
-export function createBlogHandler({ db }: Deps): RequestHandler {
+export function createBlogHandler({ db, avatars }: Deps): RequestHandler {
   return async (req, res) => {
-    const blog = await createBlog(db, viewerOf(req), parseInput(createBlogBody, req.body));
+    const input = parseInput(createBlogBody, req.body);
+    const blog = await createBlog(db, avatars.urlOf, viewerOf(req), input);
     res.status(201).json({ blog });
   };
 }
 
-export function deleteBlogHandler({ db }: Deps): ById {
+export function deleteBlogHandler({ db }: Pick<Deps, 'db'>): ById {
   return async (req, res) => {
     await deleteBlog(db, viewerOf(req), req.params.blogId);
     res.status(204).end();
   };
 }
 
-export function listQueryBlogsHandler({ db }: Deps): RequestHandler {
+export function listQueryBlogsHandler({ db, avatars }: Deps): RequestHandler {
   return async (_req, res) => {
-    res.json({ queryBlogs: await listQueryBlogs(db) });
+    res.json({ queryBlogs: await listQueryBlogs(db, avatars.urlOf) });
   };
 }
 
-export function getQueryBlogHandler({ db }: Deps): ById {
+export function getQueryBlogHandler({ db, avatars }: Deps): ById {
   return async (req, res) => {
-    res.json({ queryBlog: await getQueryBlog(db, req.params.blogId) });
+    res.json({ queryBlog: await getQueryBlog(db, avatars.urlOf, req.params.blogId) });
   };
 }
 
-export function createQueryBlogHandler({ db }: Deps): RequestHandler {
+export function createQueryBlogHandler({ db, avatars }: Deps): RequestHandler {
   return async (req, res) => {
     const input = parseInput(createQueryBlogBody, req.body);
-    res.status(201).json({ queryBlog: await createQueryBlog(db, viewerOf(req), input) });
+    const queryBlog = await createQueryBlog(db, avatars.urlOf, viewerOf(req), input);
+    res.status(201).json({ queryBlog });
   };
 }
 
 /** Admins: body `{ reason? }`, recorded in the admin action log. */
-export function deleteQueryBlogHandler({ db }: Deps): ById {
+export function deleteQueryBlogHandler({ db }: Pick<Deps, 'db'>): ById {
   return async (req, res) => {
     const reason = parseInput(adminReasonBody, req.body);
     await deleteQueryBlog(db, viewerOf(req), req.params.blogId, reason);
@@ -76,15 +80,17 @@ export function deleteQueryBlogHandler({ db }: Deps): ById {
   };
 }
 
-export function listMyBlogsHandler({ db }: Deps): RequestHandler {
+export function listMyBlogsHandler({ db, avatars }: Deps): RequestHandler {
   return async (req, res) => {
-    res.json(await listAuthorBlogs(db, viewerOf(req).id, parseInput(listFeedQuery, req.query)));
+    const page = parseInput(listFeedQuery, req.query);
+    res.json(await listAuthorBlogs(db, avatars.urlOf, viewerOf(req).id, page));
   };
 }
 
 /** A member's blogs, shown on their profile. */
-export function listMemberBlogsHandler({ db }: Deps): RequestHandler<{ userId: string }> {
+export function listMemberBlogsHandler({ db, avatars }: Deps): RequestHandler<{ userId: string }> {
   return async (req, res) => {
-    res.json(await listAuthorBlogs(db, req.params.userId, parseInput(listFeedQuery, req.query)));
+    const page = parseInput(listFeedQuery, req.query);
+    res.json(await listAuthorBlogs(db, avatars.urlOf, req.params.userId, page));
   };
 }

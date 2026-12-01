@@ -1,9 +1,16 @@
+import { randomUUID } from 'node:crypto';
+
+import type { Logger } from 'pino';
+
 import type { Db, UserRole, UserStatus } from '../../db/schema.ts';
+import { toAvatarWebp } from '../../lib/avatarImage.ts';
+import type { AvatarStorage, AvatarUrl } from '../../lib/avatarStorage.ts';
 import { AppError, validationError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
-import { canReapply, type ScopedActor } from '../../policies/permissions.ts';
+import { canChangeAvatar, canReapply, type ScopedActor } from '../../policies/permissions.ts';
 import { getLatestRoleChangeNote, type RoleChangeNoteDto } from '../adminLog/adminLog.service.ts';
 import { allCategoriesExist, type Category } from '../categories/categories.service.ts';
+import { notify } from '../notifications/notifications.service.ts';
 import {
   resolveAnswers,
   type OptionDto,
@@ -17,8 +24,10 @@ import {
   insertCategories,
   insertProfile,
   lockApplicant,
+  lockAvatarKey,
   replaceAnswers,
   selectCategoryIds,
+  setAvatarKey,
   updateApplication,
   type ApplicationColumns,
 } from './users.repository.ts';
@@ -81,7 +90,7 @@ export function getPrincipal(db: Db, id: string) {
   return findPrincipal(db, id);
 }
 
-export async function getMe(db: Db, viewer: Viewer): Promise<MeDto> {
+export async function getMe(db: Db, avatarUrl: AvatarUrl, viewer: Viewer): Promise<MeDto> {
   const [profile, details, roleChangeNote] = await Promise.all([
     findProfile(db, viewer.id),
     getApplicationDetails(db, viewer.id),
@@ -96,7 +105,7 @@ export async function getMe(db: Db, viewer: Viewer): Promise<MeDto> {
     occupation: profile.occupation,
     role: profile.role,
     status: profile.status,
-    avatarUrl: profile.avatar_url,
+    avatarUrl: avatarUrl(profile.avatar_key),
     categories: profile.categories,
     referralCode: profile.referral_code,
     reviewNote: profile.review_note,
@@ -213,7 +222,12 @@ export async function createProfile(
  * transaction and she is back in the queue (pending, note cleared). The row is locked
  * first, so two submissions at once cannot both pass the status check.
  */
-export async function reapply(db: Db, viewer: Viewer, input: ApplicationInput): Promise<MeDto> {
+export async function reapply(
+  deps: { db: Db; avatarUrl: AvatarUrl; log: Logger },
+  viewer: Viewer,
+  input: ApplicationInput,
+): Promise<MeDto> {
+  const { db } = deps;
   if (!canReapply(viewer)) {
     throw new AppError('CONFLICT', 'Only an application that was not approved can be sent again.');
   }
@@ -237,5 +251,78 @@ export async function reapply(db: Db, viewer: Viewer, input: ApplicationInput): 
     await insertCategories(trx, viewer.id, input.categoryIds);
     await replaceAnswers(trx, viewer.id, answers);
   });
-  return getMe(db, { ...viewer, role: input.appliedRole, status: 'pending' });
+  await notify(deps, { kind: 'application_received', userId: viewer.id });
+  return getMe(db, deps.avatarUrl, { ...viewer, role: input.appliedRole, status: 'pending' });
+}
+
+/* ---------------------------------------------------------------- profile photo */
+
+interface AvatarDeps {
+  db: Db;
+  avatars: AvatarStorage;
+  log: Logger;
+}
+
+/**
+ * POST /me/avatar: validates and re-encodes the upload (lib/avatarImage.ts), stores it under a
+ * new key, points her profile at it, then deletes the photo it replaced. Storage first, so the
+ * profile never points at a missing object; if saving the key fails, the new object is
+ * deleted again. Deleting the old one is best effort: a failure is logged, not returned.
+ */
+export async function changeAvatar(
+  deps: AvatarDeps,
+  viewer: Viewer,
+  upload: Buffer,
+): Promise<MeDto> {
+  assertCanChangeAvatar(deps, viewer);
+  const photo = await toAvatarWebp(upload);
+  const key = `avatars/${viewer.id}/${randomUUID()}.webp`;
+  await deps.avatars.put(key, photo);
+  let previous: string | null;
+  try {
+    previous = await swapAvatarKey(deps.db, viewer.id, key);
+  } catch (error) {
+    await removeQuietly(deps, key);
+    throw error;
+  }
+  if (previous !== null) await removeQuietly(deps, previous);
+  return getMe(deps.db, deps.avatars.urlOf, viewer);
+}
+
+/** DELETE /me/avatar: back to initials. The stored photo is deleted (best effort). */
+export async function removeAvatar(deps: AvatarDeps, viewer: Viewer): Promise<MeDto> {
+  assertCanChangeAvatar(deps, viewer);
+  const previous = await swapAvatarKey(deps.db, viewer.id, null);
+  if (previous !== null) await removeQuietly(deps, previous);
+  return getMe(deps.db, deps.avatars.urlOf, viewer);
+}
+
+function assertCanChangeAvatar(deps: AvatarDeps, viewer: Viewer): void {
+  if (!canChangeAvatar(viewer)) {
+    throw new AppError('FORBIDDEN', 'Profile photos open up once your account is approved.');
+  }
+  if (!deps.avatars.enabled) {
+    throw new AppError('SERVICE_UNAVAILABLE', 'Profile photos aren’t available right now.');
+  }
+}
+
+/**
+ * Points her profile at a new photo key (or none) and returns the key it replaces. Her row is
+ * locked, so two changes at once each see the other's key and no object is left behind.
+ */
+function swapAvatarKey(db: Db, userId: string, key: string | null): Promise<string | null> {
+  return db.transaction().execute(async (trx) => {
+    const previous = await lockAvatarKey(trx, userId);
+    await setAvatarKey(trx, userId, key);
+    return previous?.avatar_key ?? null;
+  });
+}
+
+/** Deletes a stored photo; a failure leaves an unused object behind and is only logged. */
+async function removeQuietly(deps: AvatarDeps, key: string): Promise<void> {
+  try {
+    await deps.avatars.remove(key);
+  } catch (error) {
+    deps.log.warn({ err: error, key }, 'could not delete a replaced profile photo');
+  }
 }

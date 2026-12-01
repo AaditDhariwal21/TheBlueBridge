@@ -63,24 +63,27 @@ export function BlogCard({ blog, highlight, onHighlightDone, enterDelay }: BlogC
           : enterDelay !== undefined && 'motion-safe:animate-row-in',
       )}
     >
-      <p className="flex min-w-0 items-center gap-2 text-meta text-text-muted">
-        <Avatar user={blog.author} size="sm" />
-        <span className="max-w-[60%] shrink-0 truncate font-medium text-text">
-          {blog.author.name}
-        </span>
-        {blog.author.profession && (
-          <span className="hidden min-w-0 items-center gap-2 sm:flex">
-            <span aria-hidden="true">·</span>
-            <span className="truncate">{blog.author.profession}</span>
-          </span>
-        )}
-        <span aria-hidden="true">·</span>
-        <RelativeTime iso={blog.createdAt} className="shrink-0" />
-      </p>
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar user={blog.author} size="lg" />
+        <div className="min-w-0">
+          <p className="truncate text-base leading-snug font-medium text-text">
+            {blog.author.name}
+          </p>
+          <p className="flex min-w-0 items-center gap-1.5 text-meta text-text-muted">
+            {blog.author.profession && (
+              <>
+                <span className="truncate">{blog.author.profession}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <RelativeTime iso={blog.createdAt} className="shrink-0" />
+          </p>
+        </div>
+      </div>
 
       <h2
         id={`blog-${blog.id}-title`}
-        className="mt-3 line-clamp-2 font-display text-row-title font-semibold text-balance wrap-break-word text-primary"
+        className="mt-4 line-clamp-2 font-display text-row-title font-semibold text-balance wrap-break-word text-primary"
       >
         <Link
           ref={linkRef}
@@ -132,11 +135,14 @@ export function BlogCard({ blog, highlight, onHighlightDone, enterDelay }: BlogC
 export function BlogCardSkeleton() {
   return (
     <div aria-hidden="true" className={CARD}>
-      <div className="flex items-center gap-2">
-        <Skeleton className="size-7 shrink-0 rounded-full" />
-        <Skeleton className="h-3 w-48 max-w-full" />
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-11 shrink-0 rounded-full" />
+        <div className="flex-1 space-y-1.5">
+          <Skeleton className="h-4 w-36 max-w-full" />
+          <Skeleton className="h-3 w-48 max-w-full" />
+        </div>
       </div>
-      <div className="mt-3 space-y-2">
+      <div className="mt-4 space-y-2">
         <Skeleton className="h-5 w-11/12" />
         <Skeleton className="h-5 w-3/5" />
       </div>

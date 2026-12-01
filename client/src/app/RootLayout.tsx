@@ -2,6 +2,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { NavigationType, Outlet, useLocation, useNavigationType } from 'react-router';
 
 import { PageShell } from '../components/layout/PageShell';
+import { NotificationPoller } from '../features/notifications/components/NotificationPoller';
 import { applyHead } from './head';
 import { findRoute, NOT_FOUND } from './routes';
 
@@ -67,6 +68,7 @@ export function RootLayout() {
 
   return (
     <PageShell mainRef={mainRef}>
+      <NotificationPoller />
       <Suspense fallback={<div className="min-h-dvh" aria-busy="true" />}>
         <Outlet />
       </Suspense>

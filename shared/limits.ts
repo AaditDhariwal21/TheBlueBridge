@@ -57,3 +57,14 @@ export const OTHER_OPTION = 'other';
 export function passYearRange(now: Date = new Date()): { min: number; max: number } {
   return { min: 1940, max: now.getFullYear() + 8 };
 }
+
+/** Profile photos (POST /api/me/avatar). The server re-encodes every photo as a WebP. */
+export const AVATAR_LIMITS = {
+  /** The largest file accepted: 2 MB. */
+  maxBytes: 2 * 1024 * 1024,
+  /** What the server accepts, decided by the file's content (never its name). */
+  mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+} as const;
+
+/** Notifications per page in the account page's panel (GET /api/me/notifications). */
+export const NOTIFICATIONS_PAGE_SIZE = 20;

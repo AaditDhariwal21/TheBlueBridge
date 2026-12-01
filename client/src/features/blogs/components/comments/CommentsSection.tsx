@@ -22,7 +22,13 @@ import { Skeleton } from '../../../../components/ui/Skeleton';
 import { StateMessage } from '../../../../components/ui/StateMessage';
 import { CommentComposer } from './CommentComposer';
 import { CommentItem } from './CommentItem';
-import { commentDomId, ThreadUiContext, type ThreadCopy, type ThreadUi } from './threadContext';
+import {
+  COMMENT_HASH,
+  commentDomId,
+  ThreadUiContext,
+  type ThreadCopy,
+  type ThreadUi,
+} from './threadContext';
 
 interface CommentsSectionProps {
   subject: CommentSubject;
@@ -99,6 +105,47 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
   // Arriving from a feed row's comment pill (#conversation): bring the comments into view,
   // after the page has settled at its top (RootLayout).
   const { hash } = useLocation();
+  // Arriving from a notification (#comment-<id>): that comment, with every reply list on the
+  // way to it opened, so it is on the page however deep it sits.
+  const linkedId = hash.startsWith(COMMENT_HASH) ? hash.slice(COMMENT_HASH.length) : null;
+  const linkedPath = useMemo(() => {
+    const path: string[] = [];
+    let node = linkedId ? tree.byId.get(linkedId) : undefined;
+    while (node?.comment.parentId) {
+      path.push(node.comment.parentId);
+      node = tree.byId.get(node.comment.parentId);
+    }
+    return path;
+  }, [linkedId, tree.byId]);
+  const shownExpanded = useMemo(
+    () => (linkedPath.length === 0 ? expanded : new Set([...expanded, ...linkedPath])),
+    [expanded, linkedPath],
+  );
+  const shownCollapsed = useMemo(
+    () =>
+      linkedPath.length === 0
+        ? collapsed
+        : new Set([...collapsed].filter((id) => !linkedPath.includes(id))),
+    [collapsed, linkedPath],
+  );
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedId || status !== 'ready' || scrolledTo.current === linkedId) return;
+    scrolledTo.current = linkedId;
+    const frame = requestAnimationFrame(() => {
+      const el = document.getElementById(commentDomId(linkedId));
+      if (el) {
+        el.focus({ preventScroll: true });
+        scrollIntoViewGently(el, 'center');
+      } else if (sectionRef.current) {
+        // Removed since: the conversation is the closest place.
+        scrollIntoViewGently(sectionRef.current, 'start');
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [linkedId, status]);
   useEffect(() => {
     if (hash !== `#${CONVERSATION_ID}`) return;
     const frame = requestAnimationFrame(() => {
@@ -158,11 +205,11 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
       maxDepth,
       authorId,
       byId: tree.byId,
-      collapsed,
+      collapsed: shownCollapsed,
       toggleCollapsed: (id) => {
-        setCollapsed((prev) => toggled(prev, id, !prev.has(id)));
+        setCollapsed((prev) => toggled(prev, id, !shownCollapsed.has(id)));
       },
-      expanded,
+      expanded: shownExpanded,
       expand: (id) => {
         setExpanded((prev) => toggled(prev, id, true));
       },
@@ -183,8 +230,8 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
       maxDepth,
       authorId,
       tree.byId,
-      collapsed,
-      expanded,
+      shownCollapsed,
+      shownExpanded,
       fresh,
       replyingTo,
       canReply,

@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 
-import type { AdminAction, AdminTargetType, Db, RoleChangeDetails } from '../../db/schema.ts';
+import type { AdminAction, AdminActionDetails, AdminTargetType, Db } from '../../db/schema.ts';
 import { keysetBefore, type Cursor } from '../../lib/cursor.ts';
 
 export async function insertAdminAction(
@@ -12,7 +12,7 @@ export async function insertAdminAction(
     targetId: string;
     targetLabel: string;
     reason: string | null;
-    details: RoleChangeDetails | null;
+    details: AdminActionDetails | null;
   },
 ): Promise<void> {
   await db

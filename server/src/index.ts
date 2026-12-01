@@ -3,6 +3,7 @@ import { loadServerConfig } from './config/env.ts';
 import { createDatabase, createPool } from './db/client.ts';
 import { pendingMigrations } from './db/migrator.ts';
 import { createSupabaseTokenVerifier } from './lib/accessToken.ts';
+import { createR2AvatarStorage, DISABLED_AVATAR_STORAGE } from './lib/avatarStorage.ts';
 import { createSupabaseIdentity } from './lib/identity.ts';
 import { createLogger } from './lib/logger.ts';
 
@@ -35,6 +36,10 @@ if (pending.length > 0) {
   process.exit(1);
 }
 
+if (config.r2 === null) {
+  logger.warn('R2_* variables are not set: profile photo uploads are switched off.');
+}
+
 const app = createApp({
   trustProxy: config.trustProxy,
   clientIpHeader: config.clientIpHeader,
@@ -43,6 +48,7 @@ const app = createApp({
   db,
   identity: createSupabaseIdentity(config.supabase),
   verifyAccessToken: createSupabaseTokenVerifier(config.supabase.url),
+  avatars: config.r2 === null ? DISABLED_AVATAR_STORAGE : createR2AvatarStorage(config.r2),
 });
 
 const server = app.listen(config.port, config.host, () => {

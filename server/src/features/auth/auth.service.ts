@@ -3,6 +3,7 @@ import type { Logger } from 'pino';
 import type { Db } from '../../db/schema.ts';
 import { invalidReferralCodeError, validationError } from '../../lib/errors.ts';
 import type { IdentityProvider } from '../../lib/identity.ts';
+import { notify } from '../notifications/notifications.service.ts';
 import { findUsableReferralCodeId, issueReferralCode } from '../referrals/referrals.service.ts';
 import { checkApplicationAnswers, createProfile } from '../users/users.service.ts';
 import type { SignupInput } from './auth.schemas.ts';
@@ -23,6 +24,7 @@ export async function isReferralCodeUsable(db: Db, code: string): Promise<boolea
  * 3. In one transaction: re-check the code under a lock, insert the pending
  *    profile and categories, and issue the user's own referral code.
  * 4. If step 3 fails, delete the Auth user so nothing is left half-created.
+ * 5. Once committed, tell the admins an application waits (a notification failure is only logged).
  *
  * An email that is already registered gets the same answer as a successful
  * signup and creates nothing, so the endpoint cannot be used to find out who
@@ -60,6 +62,7 @@ export async function signup(deps: SignupDeps, input: SignupInput): Promise<void
     await deleteIdentity(deps, created.userId);
     throw error;
   }
+  await notify({ db, log: deps.logger }, { kind: 'application_received', userId: created.userId });
 }
 
 async function deleteIdentity({ identity, logger }: SignupDeps, userId: string): Promise<void> {

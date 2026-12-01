@@ -5,7 +5,8 @@
  * Layer 1, palette: raw values. Components must never reference these.
  * Layer 2, semantic: `@theme` tokens. These are the only names exposed as
  *          Tailwind utilities (bg-bg, text-text-muted, border-border, ...).
- * Tones:   `data-tone="inverse"` re-points semantic tokens for navy bands.
+ * Tones:   `data-tone="inverse"` re-points semantic tokens for navy bands; `data-tone="default"`
+ *          points them back to paper inside one (a light menu in the navy header).
  *          A future dark mode is one more scope that re-points the same names.
  */
 
@@ -279,6 +280,27 @@
 }
 
 /* ------------------------------------------------------------------ tones */
+/* Back to the paper tone inside an inverse band, e.g. the notifications menu in the header. */
+[data-tone='default'] {
+  color-scheme: light;
+  --color-bg: var(--palette-paper);
+  --color-surface: var(--palette-white);
+  --color-primary: var(--palette-navy-950);
+  --color-on-primary: var(--palette-paper);
+  --color-accent: var(--palette-blue-600);
+  --color-accent-2: var(--palette-pink-600);
+  --color-text: var(--palette-ink);
+  --color-text-muted: var(--palette-slate);
+  --color-text-subtle: var(--palette-slate);
+  --color-border: var(--palette-hairline);
+  --color-border-strong: var(--palette-slate);
+  --color-focus: var(--palette-blue-600);
+  --color-danger: var(--palette-red-700);
+  --color-danger-strong: var(--palette-red-800);
+  --color-success: var(--palette-green-700);
+  --color-warning: var(--palette-amber-700);
+}
+
 [data-tone='inverse'] {
   color-scheme: dark;
   --color-bg: var(--palette-navy-950);

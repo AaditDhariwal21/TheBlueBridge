@@ -13,7 +13,6 @@ import { useDebouncedValue } from '../../../lib/useDebouncedValue';
 import { usePagedList, type PagedList } from '../../../lib/usePagedList';
 import { ROLE_LABELS } from '../../auth/labels';
 import type { Role } from '../../auth/types';
-import { initialsOf } from '../../blogs/lib/text';
 import { RoleSections } from '../../members/components/RoleSections';
 import { StatusLabel } from '../../members/components/StatusLabel';
 import { ADMIN_PAGE_SIZE, fetchMembers } from '../api';
@@ -215,11 +214,7 @@ function MemberList({
               aria-haspopup="dialog"
               className="group flex w-full items-center gap-4 border border-border bg-surface px-4 py-3 text-left transition-colors hover:border-border-strong sm:px-5"
             >
-              <Avatar
-                user={{ id: member.id, initials: initialsOf(member.name) }}
-                src={member.avatarUrl}
-                size="lg"
-              />
+              <Avatar user={member} size="lg" />
               <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-6">
                 <span className="block truncate font-medium decoration-accent-soft underline-offset-4 group-hover:underline sm:w-72 sm:shrink-0">
                   {member.name}

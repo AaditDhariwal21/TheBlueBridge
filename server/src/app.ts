@@ -9,13 +9,16 @@ import { adminRoutes } from './features/admin/admin.routes.ts';
 import { authRoutes } from './features/auth/auth.routes.ts';
 import { blogsRoutes } from './features/blogs/blogs.routes.ts';
 import { categoriesRoutes } from './features/categories/categories.routes.ts';
+import { categoryRequestsRoutes } from './features/categoryRequests/categoryRequests.routes.ts';
 import { commentsRoutes } from './features/comments/comments.routes.ts';
 import { healthRoutes } from './features/health/health.routes.ts';
 import { membersRoutes } from './features/members/members.routes.ts';
+import { notificationsRoutes } from './features/notifications/notifications.routes.ts';
 import { profileOptionsRoutes } from './features/profileOptions/profileOptions.routes.ts';
 import { referralsRoutes } from './features/referrals/referrals.routes.ts';
 import { usersRoutes } from './features/users/users.routes.ts';
 import type { AccessTokenVerifier } from './lib/accessToken.ts';
+import type { AvatarStorage } from './lib/avatarStorage.ts';
 import type { IdentityProvider } from './lib/identity.ts';
 import { requireAuth } from './middleware/authenticate.ts';
 import { errorHandler, notFound } from './middleware/errorHandler.ts';
@@ -31,6 +34,8 @@ export interface AppDeps extends Pick<
   db: Db;
   identity: IdentityProvider;
   verifyAccessToken: AccessTokenVerifier;
+  /** Profile photos (Cloudflare R2), and the one place a photo's key becomes its URL. */
+  avatars: AvatarStorage;
 }
 
 const BODY_LIMIT = '16kb';
@@ -76,7 +81,9 @@ function apiRouter(deps: AppDeps): Router {
   router.use(categoriesRoutes(deps)); //             GET  /categories
   router.use(profileOptionsRoutes(deps)); //         GET  /profile-options
   router.use('/auth', authRoutes(deps)); //          POST /auth/signup, /auth/referral-codes/validate
-  router.use(usersRoutes(withAuth)); //              GET  /me, POST /me/reapply
+  router.use(usersRoutes(withAuth)); //              GET  /me, POST /me/reapply, /me/avatar
+  router.use(notificationsRoutes(withAuth)); //      /me/notifications[/unread-count, /read]
+  router.use(categoryRequestsRoutes(withAuth)); //   /me/category-requests[/latest, /:id/cancel]
   router.use(membersRoutes(withAuth)); //            GET  /members[/:id], /members/count
   router.use(referralsRoutes(withAuth)); //          GET  /me/referrals
   router.use(blogsRoutes(withAuth)); //              /blogs[/:id], /query-blogs[/:id], /me/blogs

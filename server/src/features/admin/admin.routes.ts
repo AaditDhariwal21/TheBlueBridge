@@ -1,10 +1,16 @@
 import { Router, type RequestHandler } from 'express';
 
 import type { Db } from '../../db/schema.ts';
+import type { AvatarStorage } from '../../lib/avatarStorage.ts';
 import { requireAdmin } from '../../middleware/authenticate.ts';
 import { adminRateLimit } from '../../middleware/rateLimits.ts';
 import { listAdminActionsHandler } from '../adminLog/adminLog.handlers.ts';
 import { createQueryBlogHandler, deleteQueryBlogHandler } from '../blogs/blogs.handlers.ts';
+import {
+  approveRequestHandler,
+  listRequestsHandler,
+  rejectRequestHandler,
+} from '../categoryRequests/categoryRequests.handlers.ts';
 import {
   approveMemberHandler,
   demoteMemberHandler,
@@ -22,7 +28,11 @@ import {
  * admin (403), in that order. The handlers belong to the features that own the data.
  * Query Blogs are listed by the public GET /query-blogs (at most one per category).
  */
-export function adminRoutes(deps: { db: Db; requireAuth: RequestHandler }): Router {
+export function adminRoutes(deps: {
+  db: Db;
+  avatars: AvatarStorage;
+  requireAuth: RequestHandler;
+}): Router {
   const router = Router();
   router.use(deps.requireAuth, adminRateLimit(), requireAdmin);
 
@@ -35,6 +45,10 @@ export function adminRoutes(deps: { db: Db; requireAuth: RequestHandler }): Rout
   router.post('/members/:userId/reject', rejectMemberHandler(deps));
   router.post('/members/:userId/promote', promoteMemberHandler(deps));
   router.post('/members/:userId/demote', demoteMemberHandler(deps));
+
+  router.get('/category-requests', listRequestsHandler(deps));
+  router.post('/category-requests/:requestId/approve', approveRequestHandler(deps));
+  router.post('/category-requests/:requestId/reject', rejectRequestHandler(deps));
 
   router.post('/query-blogs', createQueryBlogHandler(deps));
   router.delete('/query-blogs/:blogId', deleteQueryBlogHandler(deps));

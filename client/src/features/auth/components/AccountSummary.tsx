@@ -1,10 +1,11 @@
 import { CategoryDot } from '../../../components/ui/CategoryDot';
-import { applicationRows, type DetailRow } from '../../application/detailsRows';
+import { ApplicationAnswers } from '../../application/components/ApplicationAnswers';
+import type { DetailRow } from '../../application/detailsRows';
 import { DetailList } from '../../members/components/ProfileDetails';
 import { ROLE_LABELS } from '../labels';
 import type { Me } from '../types';
 
-/** The facts of an account and her application answers, as a definition list. */
+/** The facts of an account as a definition list, then her application answers, folded. */
 export function AccountSummary({ me, roleLabel }: { me: Me; roleLabel: string }) {
   const rows: DetailRow[] = [
     ['Name', me.name],
@@ -30,6 +31,10 @@ export function AccountSummary({ me, roleLabel }: { me: Me; roleLabel: string })
       ),
     ]);
   }
-  rows.push(...applicationRows(me));
-  return <DetailList rows={rows} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <DetailList rows={rows} />
+      <ApplicationAnswers details={me} />
+    </div>
+  );
 }

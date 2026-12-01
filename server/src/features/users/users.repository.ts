@@ -23,7 +23,7 @@ export function findProfile(db: Db, userId: string) {
       'users.occupation',
       'users.role',
       'users.status',
-      'users.avatar_url',
+      'users.avatar_key',
       'users.review_note',
       'users.created_at',
       'referral_codes.code as referral_code',
@@ -143,6 +143,20 @@ export async function insertProfile(
       referral_code_id: values.referralCodeId,
     })
     .execute();
+}
+
+/** One's own photo key, locked until the transaction ends (changing the photo). */
+export function lockAvatarKey(trx: Db, userId: string) {
+  return trx
+    .selectFrom('users')
+    .select('avatar_key')
+    .where('user_id', '=', userId)
+    .forNoKeyUpdate()
+    .executeTakeFirst();
+}
+
+export async function setAvatarKey(trx: Db, userId: string, key: string | null): Promise<void> {
+  await trx.updateTable('users').set({ avatar_key: key }).where('user_id', '=', userId).execute();
 }
 
 /** The applicant's row, locked until the transaction ends (reapplying). */

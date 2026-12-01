@@ -10,6 +10,12 @@ export interface PendingCounts {
   ambassadors: number;
 }
 
+/** GET /api/admin/overview: what waits for a decision. */
+export interface AdminOverview {
+  pending: PendingCounts;
+  categoryRequests: { pending: number };
+}
+
 export interface AdminMemberSummary extends MemberSummary {
   status: Status;
 }
@@ -43,6 +49,8 @@ export type AdminAction =
   | 'ambassador_rejected'
   | 'member_promoted'
   | 'ambassador_demoted'
+  | 'category_request_approved'
+  | 'category_request_rejected'
   | 'query_blog_created'
   | 'query_blog_deleted';
 
@@ -53,8 +61,11 @@ export interface AdminActionEntry {
   target: { type: 'user' | 'blog'; id: string; label: string };
   /** The note or reason the admin gave, if any. */
   reason: string | null;
-  /** Role changes: the roles, the categories given or removed, and the hours. Else null. */
-  details: RoleChangeDetails | null;
+  /**
+   * Role changes: the roles, the categories given or removed, and the hours. Category
+   * requests: her categories before and the set asked for. Else null.
+   */
+  details: RoleChangeDetails | CategoryChangeDetails | null;
   createdAt: string;
 }
 
@@ -64,6 +75,13 @@ export interface RoleChangeDetails {
   toRole: Role;
   categories: { id: string; name: string }[];
   weeklyHours: { code: string; label: string } | null;
+}
+
+/** What a category change request asked for, as named when it was decided. */
+export interface CategoryChangeDetails {
+  requestId: string;
+  from: { id: string; name: string }[];
+  to: { id: string; name: string }[];
 }
 
 /** POST /api/admin/members/:id/promote */

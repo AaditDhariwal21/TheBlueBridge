@@ -8,22 +8,25 @@ the result for Kysely.
 
 ## Migrations, in order
 
-| File                          | What it does                                                           |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `0001_core_schema.sql`        | Types, tables and declarative constraints                              |
-| `0002_integrity_triggers.sql` | Cross-row rules (ambassador categories, one Query Blog per category)   |
-| `0003_indexes.sql`            | Secondary indexes 1–11                                                 |
-| `0004_lockdown.sql`           | RLS on, no grants for `anon`/`authenticated`                           |
-| `0005_category_colors.sql`    | `categories.color`                                                     |
-| `0006_blog_rich_content.sql`  | `blogs.content` (formatted bodies)                                     |
-| `0007_admin_action_logs.sql`  | The append-only admin action log, indexes 15–17                        |
-| `0008_member_directory.sql`   | `users.role_rank` and indexes 12–13 (directory, admin member list)     |
-| `0009_blog_search.sql`        | `blogs.search_vector` and index 14 (Feed full-text search)             |
-| `0010_admin_member_order.sql` | Index 18 (admin Community Directory order); drops index 13             |
-| `0011_soft_delete_purge.sql`  | Live-only comment indexes, indexes 19–21, the 30-day purge + pg_cron   |
-| `0012_application_review.sql` | `users.review_note`, rejection actions in the log, index 22            |
-| `0013_profile_details.sql`    | Application option sets, answers on `users`, indexes 23–24, max 3      |
-| `0014_role_changes.sql`       | Role changes (promote, demote) in the log, `admin_action_logs.details` |
+| File                                | What it does                                                           |
+| ----------------------------------- | ---------------------------------------------------------------------- |
+| `0001_core_schema.sql`              | Types, tables and declarative constraints                              |
+| `0002_integrity_triggers.sql`       | Cross-row rules (ambassador categories, one Query Blog per category)   |
+| `0003_indexes.sql`                  | Secondary indexes 1–11                                                 |
+| `0004_lockdown.sql`                 | RLS on, no grants for `anon`/`authenticated`                           |
+| `0005_category_colors.sql`          | `categories.color`                                                     |
+| `0006_blog_rich_content.sql`        | `blogs.content` (formatted bodies)                                     |
+| `0007_admin_action_logs.sql`        | The append-only admin action log, indexes 15–17                        |
+| `0008_member_directory.sql`         | `users.role_rank` and indexes 12–13 (directory, admin member list)     |
+| `0009_blog_search.sql`              | `blogs.search_vector` and index 14 (Feed full-text search)             |
+| `0010_admin_member_order.sql`       | Index 18 (admin Community Directory order); drops index 13             |
+| `0011_soft_delete_purge.sql`        | Live-only comment indexes, indexes 19–21, the 30-day purge + pg_cron   |
+| `0012_application_review.sql`       | `users.review_note`, rejection actions in the log, index 22            |
+| `0013_profile_details.sql`          | Application option sets, answers on `users`, indexes 23–24, max 3      |
+| `0014_role_changes.sql`             | Role changes (promote, demote) in the log, `admin_action_logs.details` |
+| `0015_profile_avatars.sql`          | `users.avatar_key` (profile photo key in R2)                           |
+| `0016_category_change_requests.sql` | Ambassadors' category change requests, indexes 25–28, two log actions  |
+| `0017_notifications.sql`            | In-app notifications, indexes 29–35, the 60-day purge of read ones     |
 
 To deploy 0007–0010: run `npm run db:migrate:prod -w server` (it applies 0007, 0008, 0009,
 0010 in that order), then deploy the server and the client. Each is additive: existing columns,
@@ -38,15 +41,25 @@ when it runs in Supabase's `postgres` database (see "Soft delete and the 30-day 
 To deploy 0014: run `npm run db:migrate:prod -w server`, then deploy the server and the client.
 It only adds a nullable column and widens the log's checks; existing entries are unchanged.
 
+To deploy 0015–0017: run `npm run db:migrate:prod -w server` (it applies all three, in order,
+each in its own transaction), then deploy the server and the client. All three are additive: one
+nullable column, new tables that start empty, new indexes (the tables they index are small,
+so building them is instant) and widened log checks; existing rows and endpoints are unchanged.
+0017 schedules `purge_read_notifications()` with pg_cron where it runs in Supabase's `postgres`
+database. The server refuses to start until they are applied, so apply them first. Set the R2
+variables (DEPLOYMENT.md, "Profile photos") before or after; without them photos are off.
+
 ### Rolling back
 
 Every migration from 0007 on has a down script in `server/src/db/migrations/down/`. Roll the
 code back first, then run the down scripts by hand in the Supabase SQL Editor, newest first:
-`0014_role_changes.down.sql` … `0007_admin_action_logs.down.sql`. Each drops what its
+`0017_notifications.down.sql` … `0007_admin_action_logs.down.sql`. Each drops what its
 migration added and removes its row from `schema_migrations`, so `db:migrate` can apply it
 again. 0007's down script deletes the whole admin action log; 0013's deletes the application
 answers; 0012's and 0014's keep logged rejections and role changes (the log is append-only) by
-restoring the old checks as `NOT VALID` (0014's drops the `details` of role changes); 0011's unschedules the purge and refuses to run while scrubbed comment
+restoring the old checks as `NOT VALID` (0014's drops the `details` of role changes; 0016's does the same for category decisions and
+deletes the requests); 0015's forgets photo keys (the R2 objects stay); 0017's deletes every
+notification and unschedules its purge; 0011's unschedules the purge and refuses to run while scrubbed comment
 placeholders exist. `test/integration/migrations.test.ts` reverts them all on a database with
 data and re-applies them.
 
@@ -146,6 +159,47 @@ Nothing is copied onto `users`: the member reads the note of her latest role cha
 log through `GET /api/me` (`roleChangeNote`: the note and its date only), using index 22. The
 API reads role and categories on every request, so new powers apply on the next request.
 
+### Profile photos (0015)
+
+`users.avatar_key` (nullable) is the object key of the photo in R2:
+`avatars/<user_id>/<uuid>.webp` (`users_avatar_key_check` ties the prefix to the row's own id).
+The URL is never stored; the API builds it from `R2_PUBLIC_BASE_URL`. The old
+`users.avatar_url` (0001) was never written and stays unused.
+
+### Category change requests (0016)
+
+| Object                                     | Notes                                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `category_change_requests`                 | `user_id`, `status` (pending, approved, rejected, cancelled), `reviewed_by`/`_at`, `review_note` |
+| `category_change_request_categories`       | The full set asked for: `(request_id, cat_id)`, 1 to 3 per request (deferred check)              |
+| `category_change_requests_one_pending_key` | Partial unique index: at most one waiting request per person                                     |
+
+Triggers: only an approved ambassador opens one (her row locked first); a decided or cancelled
+request never changes status again. Approval locks her row, then the request, re-checks both,
+replaces `user_categories` with the requested set, records the decision and writes
+`category_request_approved` (or `_rejected`) to the log with `details` `{ requestId, from, to }`,
+all in one transaction. Repeating the same decision is a no-op; a demotion cancels a waiting
+request in its own transaction.
+
+### Notifications (0017)
+
+`notifications`: `recipient_id`, `type` (12 kinds, checked), `actor_id` (never the recipient),
+`blog_id` / `comment_id` / `category_request_id` (by type, checked; cascade when the purge
+removes the target for good), `count`, `read_at`, `created_at`, `updated_at` (the latest event;
+not touched by reading, so it doubles as the row's version).
+
+- **Aggregation:** `notifications_unread_key`, unique on (recipient, type, targets)
+  `NULLS NOT DISTINCT` where unread, is the `ON CONFLICT` arbiter: an event for an unread row
+  adds 1 to `count`; once read, the next event starts a new row. Concurrent events serialise on
+  the index entry (tested with a held lock).
+- **Admin queues:** `pending_profiles` and `pending_category_requests` are one row per admin
+  (`notifications_queue_key`); a new item marks it unread again. The number is counted when read,
+  and a queue with nothing waiting is neither listed nor counted.
+- **Reading:** marking read takes the ids **and** versions shown; a row that changed since stays
+  unread.
+- **Retention:** `purge_read_notifications()` (pg_cron, daily 03:15 IST) deletes read rows whose
+  latest event is over 60 days old, in batches, like `purge_soft_deleted()`. Unread rows stay.
+
 ### Application answers (0013)
 
 | Object                                                                          | Kind                | Notes                                                             |
@@ -176,23 +230,34 @@ Email is still stored only in Supabase Auth. Profile endpoints read it with a jo
 
 Numbering continues the list in `0003_indexes.sql`.
 
-| #   | Index                                 | Serves                                                                |
-| --- | ------------------------------------- | --------------------------------------------------------------------- |
-| 12  | `users_directory_idx`                 | `GET /members`: `(role_rank, lower(name), user_id)` where approved    |
-| 13  | `users_admin_list_idx`                | Dropped by 0010 (the admin list no longer sorts by join date)         |
-| 14  | `blogs_search_idx`                    | Feed search: GIN on `search_vector`, live discussion blogs only       |
-| 15  | `admin_action_logs_recent_idx`        | Activity log, newest first                                            |
-| 16  | `admin_action_logs_admin_idx`         | Activity log for one admin (also the `admin_id` FK check)             |
-| 17  | `admin_action_logs_action_idx`        | Activity log for one action                                           |
-| 18  | `users_admin_directory_idx`           | `GET /admin/members`: `(role_rank, lower(name), user_id)`, any status |
-| 4   | `comments_thread_idx` (0011)          | Now live comments only: a thread, comment counts, last activity       |
-| 5   | `comments_top_level_idx` (0011)       | Now live top-level comments only: query counts                        |
-| 19  | `comments_blog_idx`                   | Every comment of a blog: the cascade when the purge deletes a blog    |
-| 20  | `blogs_purge_idx`                     | The purge: deleted blogs by `deleted_at` (partial, deleted only)      |
-| 21  | `comments_purge_idx`                  | The purge: deleted comments by `deleted_at` (partial, deleted only)   |
-| 22  | `admin_action_logs_target_idx`        | One user's decisions, newest first (admin record; latest role change) |
-| 23  | `user_jodhpur_connections_option_idx` | Members by connection; the restrict check when an option goes         |
-| 24  | `user_join_reasons_option_idx`        | Members by reason; the restrict check when an option goes             |
+| #   | Index                                        | Serves                                                                |
+| --- | -------------------------------------------- | --------------------------------------------------------------------- |
+| 12  | `users_directory_idx`                        | `GET /members`: `(role_rank, lower(name), user_id)` where approved    |
+| 13  | `users_admin_list_idx`                       | Dropped by 0010 (the admin list no longer sorts by join date)         |
+| 14  | `blogs_search_idx`                           | Feed search: GIN on `search_vector`, live discussion blogs only       |
+| 15  | `admin_action_logs_recent_idx`               | Activity log, newest first                                            |
+| 16  | `admin_action_logs_admin_idx`                | Activity log for one admin (also the `admin_id` FK check)             |
+| 17  | `admin_action_logs_action_idx`               | Activity log for one action                                           |
+| 18  | `users_admin_directory_idx`                  | `GET /admin/members`: `(role_rank, lower(name), user_id)`, any status |
+| 4   | `comments_thread_idx` (0011)                 | Now live comments only: a thread, comment counts, last activity       |
+| 5   | `comments_top_level_idx` (0011)              | Now live top-level comments only: query counts                        |
+| 19  | `comments_blog_idx`                          | Every comment of a blog: the cascade when the purge deletes a blog    |
+| 20  | `blogs_purge_idx`                            | The purge: deleted blogs by `deleted_at` (partial, deleted only)      |
+| 21  | `comments_purge_idx`                         | The purge: deleted comments by `deleted_at` (partial, deleted only)   |
+| 22  | `admin_action_logs_target_idx`               | One user's decisions, newest first (admin record; latest role change) |
+| 23  | `user_jodhpur_connections_option_idx`        | Members by connection; the restrict check when an option goes         |
+| 24  | `user_join_reasons_option_idx`               | Members by reason; the restrict check when an option goes             |
+| 25  | `category_change_requests_one_pending_key`   | One waiting request per person (unique, partial); finds hers          |
+| 26  | `category_change_requests_user_idx`          | Her latest request                                                    |
+| 27  | `category_change_requests_pending_idx`       | The admin queue, and "is anything waiting"                            |
+| 28  | `category_change_request_categories_cat_idx` | The restrict check when a category is deleted                         |
+| 29  | `notifications_recipient_idx`                | The panel: one person's notifications, latest activity first          |
+| 30  | `notifications_unread_idx`                   | The bell's count (partial: unread)                                    |
+| 31  | `notifications_unread_key`                   | Aggregation arbiter (unique, partial: unread, not queues)             |
+| 32  | `notifications_queue_key`                    | Admin queue arbiter (unique, partial: queue types)                    |
+| 33  | `notifications_blog_idx`, `_comment_idx`     | The cascade when the purge removes a blog or comment                  |
+| 34  | `notifications_purge_idx`                    | The read-notification purge (partial: read)                           |
+| 35  | `user_categories_cat_idx`                    | A category's ambassadors (new-query fan-out); category restrict check |
 
 Already present and reused: `users_referral_code_idx` (11, who used a code: the account
 page's and the admin panel's referral lists), `users_pending_queue_idx` (10, the pending

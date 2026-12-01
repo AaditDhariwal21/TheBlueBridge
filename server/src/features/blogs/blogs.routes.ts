@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 
 import type { Db } from '../../db/schema.ts';
 import type { ClientIpHeader } from '../../config/env.ts';
+import type { AvatarStorage } from '../../lib/avatarStorage.ts';
 import { requireApproved } from '../../middleware/authenticate.ts';
 import { searchRateLimit } from '../../middleware/rateLimits.ts';
 import {
@@ -26,6 +27,7 @@ import {
  */
 export function blogsRoutes(deps: {
   db: Db;
+  avatars: AvatarStorage;
   requireAuth: RequestHandler;
   limitWrites: RequestHandler;
   clientIpHeader: ClientIpHeader | null;

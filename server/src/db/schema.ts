@@ -30,6 +30,8 @@ export type AdminAction =
   | 'ambassador_rejected'
   | 'member_promoted'
   | 'ambassador_demoted'
+  | 'category_request_approved'
+  | 'category_request_rejected'
   | 'query_blog_created'
   | 'query_blog_deleted';
 export const ADMIN_ACTIONS = [
@@ -39,6 +41,8 @@ export const ADMIN_ACTIONS = [
   'ambassador_rejected',
   'member_promoted',
   'ambassador_demoted',
+  'category_request_approved',
+  'category_request_rejected',
   'query_blog_created',
   'query_blog_deleted',
 ] as const satisfies AdminAction[];
@@ -56,6 +60,51 @@ export interface RoleChangeDetails {
   weeklyHours: { code: string; label: string } | null;
 }
 
+/**
+ * What a category change request asked for, kept with the log entry of its decision
+ * (admin_action_logs.details, 0016): her categories before and the requested set, named as
+ * they were at the time.
+ */
+export interface CategoryChangeDetails {
+  requestId: string;
+  from: { id: string; name: string }[];
+  to: { id: string; name: string }[];
+}
+
+/** What `admin_action_logs.details` holds: a role change, a category request, or nothing. */
+export type AdminActionDetails = RoleChangeDetails | CategoryChangeDetails;
+
+export type CategoryRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+/** What a notification reports (notifications_type_check, 0017). */
+export type NotificationType =
+  | 'blog_comment'
+  | 'comment_reply'
+  | 'query_reply'
+  | 'new_query'
+  | 'application_approved'
+  | 'application_rejected'
+  | 'promoted'
+  | 'demoted'
+  | 'category_request_approved'
+  | 'category_request_rejected'
+  | 'pending_profiles'
+  | 'pending_category_requests';
+export const NOTIFICATION_TYPES = [
+  'blog_comment',
+  'comment_reply',
+  'query_reply',
+  'new_query',
+  'application_approved',
+  'application_rejected',
+  'promoted',
+  'demoted',
+  'category_request_approved',
+  'category_request_rejected',
+  'pending_profiles',
+  'pending_category_requests',
+] as const satisfies NotificationType[];
+
 export interface CategoriesTable {
   cat_id: Generated<string>;
   cat_name: string;
@@ -69,7 +118,10 @@ export interface UsersTable {
   occupation: string;
   role: UserRole;
   status: Generated<UserStatus>;
+  /** Never written by the API (0001); profile photos use avatar_key. */
   avatar_url: string | null;
+  /** The profile photo's object key in R2 (0015); null when there is none. */
+  avatar_key: string | null;
   referral_code_id: string | null;
   reviewed_by: string | null;
   reviewed_at: Date | null;
@@ -209,9 +261,42 @@ export interface AdminActionLogsTable {
   /** The target's name or title when the action happened. */
   target_label: InsertOnly<string>;
   reason: InsertOnly<string | null>;
-  /** Role changes only (0014); jsonb, written as a JSON string, read back parsed. */
-  details: ColumnType<RoleChangeDetails | null, string | null | undefined, never>;
+  /** Role changes (0014) and category requests (0016); jsonb, written as a JSON string. */
+  details: ColumnType<AdminActionDetails | null, string | null | undefined, never>;
   created_at: ColumnType<Date, Date | undefined, never>;
+}
+
+/** An ambassador's request to change her categories (0016). */
+export interface CategoryChangeRequestsTable {
+  request_id: Generated<string>;
+  user_id: string;
+  status: Generated<CategoryRequestStatus>;
+  reviewed_by: string | null;
+  reviewed_at: Date | null;
+  review_note: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+/** The complete set of categories a request asks for (1 to 3). */
+export interface CategoryChangeRequestCategoriesTable {
+  request_id: string;
+  cat_id: string;
+}
+
+/** In-app notifications (0017). */
+export interface NotificationsTable {
+  notification_id: Generated<string>;
+  recipient_id: string;
+  type: NotificationType;
+  actor_id: string | null;
+  blog_id: string | null;
+  comment_id: string | null;
+  category_request_id: string | null;
+  count: Generated<number>;
+  read_at: Date | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
 }
 
 /**
@@ -239,6 +324,9 @@ export interface Database {
   user_jodhpur_connections: UserJodhpurConnectionsTable;
   user_join_reasons: UserJoinReasonsTable;
   purge_runs: PurgeRunsTable;
+  category_change_requests: CategoryChangeRequestsTable;
+  category_change_request_categories: CategoryChangeRequestCategoriesTable;
+  notifications: NotificationsTable;
   'auth.users': AuthUsersTable;
 }
 

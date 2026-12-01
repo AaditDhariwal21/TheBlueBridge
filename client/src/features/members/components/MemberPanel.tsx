@@ -3,7 +3,6 @@ import { useId, type ReactNode } from 'react';
 import { Avatar } from '../../../components/ui/Avatar';
 import { Dialog } from '../../../components/ui/Dialog';
 import type { Role } from '../../auth/types';
-import { initialsOf } from '../../blogs/lib/text';
 import { RoleLabel } from './RoleLabel';
 
 interface MemberPanelProps {
@@ -49,12 +48,7 @@ export function MemberPanel({
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pb-10 sm:px-6">
             <div className="flex items-center gap-4">
-              <Avatar
-                user={{ id: person.id, initials: initialsOf(person.name) }}
-                src={person.avatarUrl}
-                size="lg"
-                className="size-16 text-lg"
-              />
+              <Avatar user={person} size="lg" className="size-16 text-lg" />
               <div className="min-w-0">
                 <RoleLabel role={person.role} />
                 <h2 id={headingId} className="mt-1 text-h3 wrap-break-word">

@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 
 import type { Db } from '../../db/schema.ts';
+import type { AvatarStorage } from '../../lib/avatarStorage.ts';
 import { requireApproved } from '../../middleware/authenticate.ts';
 import {
   createCommentHandler,
@@ -13,6 +14,7 @@ import {
 /** Comments, queries and replies on a blog of either type. Reading is public. */
 export function commentsRoutes(deps: {
   db: Db;
+  avatars: AvatarStorage;
   requireAuth: RequestHandler;
   limitWrites: RequestHandler;
 }): Router {

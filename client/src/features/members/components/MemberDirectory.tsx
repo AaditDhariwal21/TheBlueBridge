@@ -14,7 +14,7 @@ import { useQuery } from '../../../lib/useQuery';
 import { useAuth } from '../../auth/authContext';
 import type { Role } from '../../auth/types';
 import { JoinPrompt } from '../../blogs/components/shared/JoinPrompt';
-import { initialsOf, plural } from '../../blogs/lib/text';
+import { plural } from '../../blogs/lib/text';
 import {
   DIRECTORY_PAGE_SIZE,
   DIRECTORY_SEARCH_RULES,
@@ -257,11 +257,7 @@ function MemberCard({
         aria-hidden="true"
         className="absolute inset-y-0 -left-px w-0.5 origin-top scale-y-0 bg-linear-to-b from-accent-soft to-accent-2-soft transition-transform duration-(--duration-base) group-hover:scale-y-100 group-focus-visible:scale-y-100"
       />
-      <Avatar
-        user={{ id: member.id, initials: initialsOf(member.name) }}
-        src={member.avatarUrl}
-        size="lg"
-      />
+      <Avatar user={member} size="lg" />
       <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-6">
         <span className="block truncate font-medium sm:w-72 sm:shrink-0">
           <span className="decoration-accent-soft underline-offset-4 group-hover:underline">

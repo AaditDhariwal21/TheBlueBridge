@@ -1,7 +1,6 @@
 import { ApiError, apiRequest } from '../../../lib/api';
 import { getAccessToken } from '../../auth/session';
 import type { Category } from '../../categories/types';
-import { initialsOf } from '../lib/text';
 import type { RichDoc } from '../model/richText';
 import type {
   Blog,
@@ -60,7 +59,7 @@ const toUser = (author: AuthorDto): User => ({
   id: author.id,
   name: author.name,
   profession: author.occupation,
-  initials: initialsOf(author.name),
+  avatarUrl: author.avatarUrl,
 });
 
 const toBlog = (dto: BlogDto): Blog => ({

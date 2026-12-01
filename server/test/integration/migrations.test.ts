@@ -40,6 +40,13 @@ describe('reversible migrations', { skip: skipWithoutDatabase }, () => {
     connections: `to_regclass('public.user_jodhpur_connections') is not null`,
     journeyStage: `exists (select 1 from information_schema.columns where table_name = 'users' and column_name = 'journey_stage_id')`,
     roleChangeDetails: `exists (select 1 from information_schema.columns where table_name = 'admin_action_logs' and column_name = 'details')`,
+    avatarKey: `exists (select 1 from information_schema.columns where table_name = 'users' and column_name = 'avatar_key')`,
+    categoryRequests: `to_regclass('public.category_change_requests') is not null`,
+    requestCategories: `to_regclass('public.category_change_request_categories') is not null`,
+    requestFunctions: `exists (select 1 from pg_proc where proname = 'assert_category_request_size')`,
+    notifications: `to_regclass('public.notifications') is not null`,
+    notificationPurge: `exists (select 1 from pg_proc where proname = 'purge_read_notifications')`,
+    ambassadorsByCategory: `to_regclass('public.user_categories_cat_idx') is not null`,
   };
 
   it('has a down script for each migration from 0007 on, and none without one', async () => {

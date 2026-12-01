@@ -14,7 +14,7 @@ export interface ThreadRow {
   author_id: string | null;
   author_name: string | null;
   author_occupation: string | null;
-  author_avatar_url: string | null;
+  author_avatar_key: string | null;
 }
 
 /**
@@ -51,7 +51,7 @@ export async function selectThread(db: Db, blogId: string): Promise<ThreadRow[]>
            author.user_id as author_id,
            author.name as author_name,
            author.occupation as author_occupation,
-           author.avatar_url as author_avatar_url
+           author.avatar_key as author_avatar_key
     from thread t
     left join public.users author on author.user_id = t.user_id
     order by t.created_at, t.comment_id
@@ -74,25 +74,39 @@ export function selectComment(db: Db, commentId: string): Promise<ThreadRow | un
       'author.user_id as author_id',
       'author.name as author_name',
       'author.occupation as author_occupation',
-      'author.avatar_url as author_avatar_url',
+      'author.avatar_key as author_avatar_key',
     ])
     .where('c.comment_id', '=', commentId)
     .where('c.deleted_at', 'is', null)
     .executeTakeFirst();
 }
 
+/** A live comment being replied to, and the top-level comment it hangs from. */
+export interface ReplyTarget {
+  id: string;
+  authorId: string;
+  /** The top-level comment of its thread (on a Query Blog: the query). */
+  rootId: string;
+  /** Null when that top-level comment was itself removed. */
+  rootAuthorId: string | null;
+}
+
 /**
- * The comment being replied to, if it is in this blog and not removed, plus
- * the author of the top-level comment it hangs from (on a Query Blog, the
- * query's author decides who may reply). `rootAuthorId` is null when that top-level
- * comment was itself removed.
+ * The comment being replied to, if it is in this blog and not removed, plus the top-level
+ * comment it hangs from (on a Query Blog, the query's author decides who may reply, and hears
+ * about replies). Its author is `rootAuthorId`, null when that comment was itself removed.
  */
 export async function findReplyTarget(
   db: Db,
   blogId: string,
   parentId: string,
-): Promise<{ rootAuthorId: string | null } | undefined> {
-  const { rows } = await sql<{ parent_live: boolean | null; root_author_id: string | null }>`
+): Promise<ReplyTarget | undefined> {
+  const { rows } = await sql<{
+    parent_live: boolean | null;
+    parent_author_id: string | null;
+    root_id: string | null;
+    root_author_id: string | null;
+  }>`
     with recursive chain as (
       select comment_id, parent_comment_id, user_id, deleted_at, 0 as depth
       from public.comments
@@ -104,12 +118,22 @@ export async function findReplyTarget(
       where chain.depth < 10000
     )
     select (select deleted_at is null from chain where depth = 0) as parent_live,
+           (select user_id from chain where depth = 0) as parent_author_id,
+           (select comment_id from chain where parent_comment_id is null) as root_id,
            (select user_id from chain where parent_comment_id is null and deleted_at is null)
              as root_author_id
   `.execute(db);
   const row = rows[0];
-  if (row?.parent_live !== true) return undefined;
-  return { rootAuthorId: row.root_author_id };
+  // A live comment always has its author (comments_scrubbed_deleted_check).
+  if (row?.parent_live !== true || row.parent_author_id === null || row.root_id === null) {
+    return undefined;
+  }
+  return {
+    id: parentId,
+    authorId: row.parent_author_id,
+    rootId: row.root_id,
+    rootAuthorId: row.root_author_id,
+  };
 }
 
 export async function insertComment(

@@ -5,6 +5,7 @@ import { Container } from '../components/layout/Container';
 import { DeadEnd } from '../components/ui/DeadEnd';
 import { buttonClasses } from '../components/ui/buttonClasses';
 import { AdminActivityLog } from '../features/admin/components/AdminActivityLog';
+import { AdminCategoryRequests } from '../features/admin/components/AdminCategoryRequests';
 import { AdminLayout } from '../features/admin/components/AdminLayout';
 import { AdminMembers } from '../features/admin/components/AdminMembers';
 import { AdminOverview } from '../features/admin/components/AdminOverview';
@@ -28,6 +29,7 @@ export function AdminPanelPage() {
       <Routes>
         <Route index element={<AdminOverview />} />
         <Route path="members" element={<AdminMembers />} />
+        <Route path="category-requests" element={<AdminCategoryRequests />} />
         <Route path="query-blogs" element={<AdminQueryBlogs />} />
         <Route path="activity" element={<AdminActivityLog />} />
         <Route path="*" element={<Navigate to={ADMIN_PATH} replace />} />

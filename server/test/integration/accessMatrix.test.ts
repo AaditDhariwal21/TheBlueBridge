@@ -508,11 +508,38 @@ describe(
       );
     });
 
-    it('has no upload endpoints', async () => {
+    it('has no upload endpoint but one’s own profile photo', async () => {
       const token = await tokens.sign(users.admin.id);
-      for (const path of ['/uploads', '/me/avatar', '/blogs/images', '/admin/uploads']) {
+      for (const path of [
+        '/uploads',
+        '/blogs/images',
+        '/admin/uploads',
+        `/members/${users.member.id}/avatar`,
+        `/admin/members/${users.member.id}/avatar`,
+      ]) {
         assert.equal((await app.post(path, {}, token)).status, 404, path);
       }
+      // POST /me/avatar: approved accounts only (the upload is checked in avatars.test.ts).
+      await check(
+        'POST /me/avatar',
+        expect({ visitor: 401, ...each(NOT_APPROVED, 403) }, 400),
+        (token) => app.post('/me/avatar', {}, token),
+      );
+    });
+
+    it('lets only approved ambassadors ask to change their categories', async () => {
+      await check(
+        'POST /me/category-requests',
+        // Tech is the Tech ambassador's set already (400); the Legal ambassador may ask (201).
+        expect({ visitor: 401, ...each(NOT_APPROVED, 403), techAmb: 400, legalAmb: 201 }, 403),
+        (token) => app.post('/me/category-requests', { categoryIds: [cat.tech] }, token),
+      );
+    });
+
+    it('opens everyone’s own notifications to them, and to no one else', async () => {
+      await check('GET /me/notifications', expect({ visitor: 401 }, 200), (token) =>
+        app.get('/me/notifications', token),
+      );
     });
 
     it('treats the approved roles as listed', () => {

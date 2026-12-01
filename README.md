@@ -116,6 +116,13 @@ Everything is under `/api`. Reads are public; writes need an approved account (B
 | `GET /me`                                  | signed in (any status): profile, application answers, `reviewNote`                                                                                             |
 | `POST /me/reapply`                         | rejected accounts only: a new application (same body as sign-up's application); back to pending. Rate-limited per account                                      |
 | `GET /me/referrals?cursor&limit`           | approved: the people who joined with **your own** code, with totals                                                                                            |
+| `POST /me/avatar`, `DELETE /me/avatar`     | approved: upload (multipart, field `avatar`, JPEG/PNG/WebP up to 2 MB, re-encoded as a 512 × 512 WebP) or remove **your own** photo. 10 per 15 min             |
+| `GET /me/notifications?cursor&limit`       | signed in (any status): your notifications, latest activity first (never comment text)                                                                         |
+| `GET /me/notifications/unread-count`       | signed in: `{ count }` for the bell (polled)                                                                                                                   |
+| `POST /me/notifications/read`              | signed in: body `{ notifications: [{ id, version }] }`, exactly those shown, each only if unchanged since; returns the new `{ count }`                         |
+| `GET /me/category-requests/latest`         | approved: your latest category change request, or `null`                                                                                                       |
+| `POST /me/category-requests`               | approved ambassadors: body `{ categoryIds }` (the full set, 1–3, different from now); one waiting at a time (409)                                              |
+| `POST /me/category-requests/:id/cancel`    | approved: withdraws your waiting request                                                                                                                       |
 | `GET /me/blogs`, `GET /me/comments`        | signed in: your own blogs and comments, newest first                                                                                                           |
 | `GET /members?q&roles&cursor&limit`        | approved: the directory, admins → ambassadors → members, each by name. `q` = name or occupation (2–100 chars), `roles` = comma list; returns `counts` per role |
 | `GET /members/:id`                         | approved: an approved member's full profile, phone and email included                                                                                          |
@@ -134,19 +141,22 @@ Everything is under `/api`. Reads are public; writes need an approved account (B
 **Admin panel API** (`/api/admin/*`): every request needs a valid token (401), stays within a
 per-admin limit of 60 requests a minute (429), and must come from an approved admin (403).
 
-| Method and path                                 | What it does                                                                                                |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `GET /admin/overview`                           | pending applications: `{ pending: { total, members, ambassadors } }`                                        |
-| `GET /admin/members?q&status&role&cursor&limit` | everyone, admins → ambassadors → members, each by name; `q` = name or occupation; returns `counts` per role |
-| `GET /admin/members/:id`                        | full profile and application, status, note, decision `history`, who invited them, first page of referrals   |
-| `GET /admin/members/:id/referrals?cursor`       | the rest of the people who used their code                                                                  |
-| `POST /admin/members/:id/approve`               | body `{ note? }`: approves a pending member/ambassador (409 if not pending); the note is shown to them      |
-| `POST /admin/members/:id/reject`                | body `{ note }` (required): rejects a pending application (409 if not pending); they can reapply            |
-| `POST /admin/query-blogs`                       | starts a category's Query Blog (409 if the category has one)                                                |
-| `DELETE /admin/query-blogs/:id`                 | body `{ reason? }`: removes a Query Blog and, with it, its queries                                          |
-| `GET /admin/action-logs?action&adminId&cursor`  | the activity log, newest first (read-only; there is no edit or delete)                                      |
+| Method and path                                 | What it does                                                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/overview`                           | `{ pending: { total, members, ambassadors }, categoryRequests: { pending } }`                                                         |
+| `GET /admin/category-requests?cursor`           | waiting category change requests, newest first: requester, categories now and asked for                                               |
+| `POST /admin/category-requests/:id/approve`     | body `{ note? }`: replaces her categories with the requested set; repeating it changes nothing; 409 if decided otherwise or withdrawn |
+| `POST /admin/category-requests/:id/reject`      | body `{ note? }`: her categories stay; same idempotency                                                                               |
+| `GET /admin/members?q&status&role&cursor&limit` | everyone, admins → ambassadors → members, each by name; `q` = name or occupation; returns `counts` per role                           |
+| `GET /admin/members/:id`                        | full profile and application, status, note, decision `history`, who invited them, first page of referrals                             |
+| `GET /admin/members/:id/referrals?cursor`       | the rest of the people who used their code                                                                                            |
+| `POST /admin/members/:id/approve`               | body `{ note? }`: approves a pending member/ambassador (409 if not pending); the note is shown to them                                |
+| `POST /admin/members/:id/reject`                | body `{ note }` (required): rejects a pending application (409 if not pending); they can reapply                                      |
+| `POST /admin/query-blogs`                       | starts a category's Query Blog (409 if the category has one)                                                                          |
+| `DELETE /admin/query-blogs/:id`                 | body `{ reason? }`: removes a Query Blog and, with it, its queries                                                                    |
+| `GET /admin/action-logs?action&adminId&cursor`  | the activity log, newest first (read-only; there is no edit or delete)                                                                |
 
-Approvals, rejections (with their notes) and Query Blog creation and removal (through either route) are written to the
+Approvals, rejections (with their notes), role changes, category request decisions and Query Blog creation and removal (through either route) are written to the
 append-only admin action log in the same transaction as the action itself.
 Lists are keyset-paginated: pass `nextCursor` back as `?cursor=`; `limit` has a default and
 a maximum (50, or 100 for referrals).
@@ -166,6 +176,20 @@ against an allow-list (`server/src/lib/richText.ts`) and stores its plain text a
   `client/.env.example`.
 - `server/.env`: server settings and secrets. Git-ignored. Copy `server/.env.example` to
   start. Validated at boot: the server refuses to start with a missing or wrong value.
+  Profile photos need the five `R2_*` variables (all or none; without them uploads are off and
+  initials show): see "Profile photos (Cloudflare R2)" in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+## Notifications
+
+In-app only for now. Every notification is created by one function,
+`notify()` in `server/src/features/notifications/notifications.service.ts`, called by the
+service that did the action **after** its transaction commits; a failure is logged and the
+action stands. Unread notifications of the same type and target fold into one row with a
+count (`INSERT … ON CONFLICT` on a partial unique index), so "3 new comments on …" is one row
+however many arrive at once. The admins' queues ("N profiles waiting for approval", "N category
+requests waiting") are one standing row per admin whose number is counted live, so it never
+goes stale when another admin decides. The bell polls `GET /me/notifications/unread-count`
+(about every 45 s, paused in hidden tabs); the account page marks exactly what it shows as read.
 
 ## Deployment notes
 

@@ -1,5 +1,4 @@
 import { Avatar } from '../../../components/ui/Avatar';
-import { initialsOf } from '../../blogs/lib/text';
 import { RoleLabel } from '../../members/components/RoleLabel';
 import { StatusLabel } from '../../members/components/StatusLabel';
 import type { Referral } from '../types';
@@ -8,10 +7,7 @@ import type { Referral } from '../types';
 export function ReferralRow({ referral }: { referral: Referral }) {
   return (
     <li className="flex items-center gap-3 py-3">
-      <Avatar
-        user={{ id: referral.id, initials: initialsOf(referral.name) }}
-        src={referral.avatarUrl}
-      />
+      <Avatar user={referral} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{referral.name}</p>
         <p className="truncate text-sm text-text-muted">{referral.occupation}</p>

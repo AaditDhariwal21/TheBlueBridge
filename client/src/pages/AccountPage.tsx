@@ -4,25 +4,32 @@ import { Link, useNavigate } from 'react-router';
 import { Container } from '../components/layout/Container';
 import { Section } from '../components/layout/Section';
 import { Button } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
 import { buttonClasses } from '../components/ui/buttonClasses';
+import { ProfileCard } from '../features/account/components/ProfileCard';
 import { useAuth } from '../features/auth/authContext';
 import { ADMIN_PATH } from '../features/admin/paths';
 import { AccountSummary } from '../features/auth/components/AccountSummary';
 import { AuthShell } from '../features/auth/components/AuthShell';
 import { TeamMessage } from '../features/auth/components/TeamMessage';
 import { AUTH_PATHS } from '../features/auth/paths';
-import { canReapply, canUseAdminPanel } from '../features/auth/permissions';
+import {
+  canReapply,
+  canRequestCategoryChange,
+  canUseAdminPanel,
+} from '../features/auth/permissions';
 import { MyBlogs, MyComments } from '../features/blogs/components/mine/MyActivity';
 import type { Me } from '../features/auth/types';
+import { MyCategoriesCard } from '../features/categoryRequests/components/MyCategoriesCard';
+import { NotificationsPanel } from '../features/notifications/components/NotificationsPanel';
 import { MyReferrals } from '../features/referrals/components/MyReferrals';
-import { ReferralCodeCard } from '../features/referrals/components/ReferralCodeCard';
 
 /**
  * The signed-in user's account. Pending users see that they are waiting for approval (and
- * can keep browsing); a rejected applicant sees the team's message and can reapply; approved
- * users get their dashboard with their referral code. Rendered inside RequireAuth, so there
- * is always a profile. Entering the page refreshes it.
+ * can keep browsing); a rejected applicant sees the team's message and can reapply; both see
+ * any notifications they have. Approved users get their dashboard: the profile card (photo,
+ * referral code) and the people who joined with their code on the left; notifications, an
+ * ambassador's categories and their own blogs and comments on the right. Rendered inside
+ * RequireAuth, so there is always a profile. Entering the page refreshes it.
  */
 export function AccountPage() {
   const { state, signOut, checkApproval, refresh } = useAuth();
@@ -75,6 +82,7 @@ export function AccountPage() {
             </Button>
             {signOutButton}
           </div>
+          <NotificationsPanel quiet />
         </div>
       </AuthShell>
     );
@@ -104,6 +112,7 @@ export function AccountPage() {
             </Link>
             {signOutButton}
           </div>
+          <NotificationsPanel quiet />
         </div>
       </AuthShell>
     );
@@ -121,8 +130,32 @@ export function AccountPage() {
     );
   }
 
-  // Approved: a two-column dashboard. Profile on the left (sticky on wide
-  // screens), the member's own blogs and comments on the right.
+  const actions = canUseAdminPanel(me) ? (
+    // Admins: the panel takes the primary slot; the other two share the row below.
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Link
+        to={ADMIN_PATH}
+        className={buttonClasses({ variant: 'outline', className: 'sm:col-span-2' })}
+      >
+        Go to Admin Panel
+      </Link>
+      <Link to="/blogs" className={buttonClasses({ variant: 'outline' })}>
+        Go to the blogs
+      </Link>
+      {signOutButton}
+    </div>
+  ) : (
+    <div className="flex flex-wrap gap-3">
+      <Link to="/blogs" className={buttonClasses({ variant: 'outline' })}>
+        Go to the blogs
+      </Link>
+      {signOutButton}
+    </div>
+  );
+
+  // Approved: two columns from `lg`. On phones one column, in reading order: profile,
+  // notifications, categories (ambassadors), referrals, then her blogs and comments. The column
+  // wrappers dissolve (`contents`) below `lg`, so `order` can interleave their panels.
   return (
     <Section aria-labelledby="page-title" className="py-12 sm:py-16">
       <Container>
@@ -138,46 +171,28 @@ export function AccountPage() {
           />
         </header>
 
-        <div className="mt-8 grid items-start gap-6 lg:grid-cols-12 lg:gap-8">
-          <Card accent="blue" className="flex flex-col gap-6 lg:sticky lg:top-24 lg:col-span-5">
-            {me.referralCode && <ReferralCodeCard code={me.referralCode} />}
-            {me.reviewNote && <TeamMessage note={me.reviewNote} />}
-            {me.roleChangeNote && (
-              <TeamMessage
-                title="Note from admin"
-                note={me.roleChangeNote.note}
-                date={me.roleChangeNote.createdAt}
-              />
-            )}
-            <AccountSummary me={me} roleLabel="Role" />
-            {canUseAdminPanel(me) ? (
-              // Admins: the panel takes the primary slot; the other two share the row below.
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Link
-                  to={ADMIN_PATH}
-                  className={buttonClasses({ variant: 'outline', className: 'sm:col-span-2' })}
-                >
-                  Go to Admin Panel
-                </Link>
-                <Link to="/blogs" className={buttonClasses({ variant: 'outline' })}>
-                  Go to the blogs
-                </Link>
-                {signOutButton}
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-3">
-                <Link to="/blogs" className={buttonClasses({ variant: 'outline' })}>
-                  Go to the blogs
-                </Link>
-                {signOutButton}
+        <div className="mt-8 flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:items-start lg:gap-8">
+          <div className="contents lg:col-span-5 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+            <div className="order-1 min-w-0 lg:order-none">
+              <ProfileCard me={me} actions={actions} />
+            </div>
+            <div className="order-4 min-w-0 lg:order-none">
+              <MyReferrals />
+            </div>
+          </div>
+          <div className="contents lg:col-span-7 lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+            <div className="order-2 min-w-0 lg:order-none">
+              <NotificationsPanel />
+            </div>
+            {canRequestCategoryChange(me) && (
+              <div className="order-3 min-w-0 lg:order-none">
+                <MyCategoriesCard me={me} />
               </div>
             )}
-          </Card>
-
-          <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
-            <MyReferrals />
-            <MyBlogs />
-            <MyComments />
+            <div className="order-5 flex min-w-0 flex-col gap-6 lg:order-none">
+              <MyBlogs />
+              <MyComments />
+            </div>
           </div>
         </div>
       </Container>

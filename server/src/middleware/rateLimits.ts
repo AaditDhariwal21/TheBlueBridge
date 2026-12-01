@@ -89,6 +89,32 @@ export function adminRateLimit() {
 }
 
 /**
+ * Profile photo uploads and removals, per account: each one is decoded and re-encoded, so the
+ * budget is small. Mount after requireAuth, before the upload is read.
+ */
+export function avatarRateLimit() {
+  return rateLimit({
+    ...common,
+    windowMs: 15 * 60_000,
+    limit: 10,
+    keyGenerator: (req) => 'avatar:' + viewerOf(req).id,
+  });
+}
+
+/**
+ * Reading one's notifications (the bell polls about once a minute per open tab, plus focus
+ * refreshes) and marking them read, per account. Mount after requireAuth.
+ */
+export function notificationReadRateLimit() {
+  return rateLimit({
+    ...common,
+    windowMs: 60_000,
+    limit: 120,
+    keyGenerator: (req) => 'notifications:' + viewerOf(req).id,
+  });
+}
+
+/**
  * Search-as-you-type and filtering on a list (the Feed, the member directory). Typing sends a
  * request per pause, so each list gets its own per-IP budget, counted only for requests that
  * carry one of `params`; plain paging is not counted here.

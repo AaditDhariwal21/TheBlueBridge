@@ -3,6 +3,8 @@ import type { To } from 'react-router';
 
 import type { CommentNode } from '../../lib/commentTree';
 
+export { COMMENT_HASH, commentDomId } from '../../lib/paths';
+
 /** Wording that differs between a blog's comments and a topic's queries. */
 export interface ThreadCopy {
   heading: string;
@@ -58,8 +60,6 @@ export function useThreadUi(): ThreadUi {
 
 /** How many replies each list shows before "View N more replies". */
 export const REPLIES_SHOWN = 2;
-
-export const commentDomId = (commentId: string) => `comment-${commentId}`;
 
 export const BLOG_COMMENTS_COPY: ThreadCopy = {
   heading: 'Comments',

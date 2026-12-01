@@ -131,6 +131,12 @@ test/                 integration tests + support/ (test DB, fixtures, fakes, to
   append-only in the database.
 - Another member's profile is serialized only by `toPublicProfile`
   (`features/members/members.service.ts`); restrict profile fields there.
+- Profile photos: the database stores only `users.avatar_key`; every URL comes from the
+  injected `AvatarStorage.urlOf` (`lib/avatarStorage.ts`, R2). Uploads are validated by content
+  and re-encoded in `lib/avatarImage.ts`; never store or serve the original file.
+- Notifications are created only through `notify()` (`features/notifications`), called by the
+  acting service after its transaction commits, never inside it; a failure is logged and the
+  action stands. Never notify people about their own actions, and never include comment text.
 
 ### Database
 

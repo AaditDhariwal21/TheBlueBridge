@@ -27,6 +27,7 @@ export class ApiError extends Error {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'DELETE';
+  /** Sent as JSON, or as multipart/form-data when it is a FormData (a file upload). */
   body?: unknown;
   /** Supabase access token, sent as a Bearer token. */
   token?: string;
@@ -37,7 +38,9 @@ interface RequestOptions {
 /** Resolves to the parsed JSON body; the caller states its shape. Throws ApiError. */
 export async function apiRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = options.body instanceof FormData;
+  // A FormData body sets its own multipart Content-Type, with the boundary.
+  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (options.token !== undefined) headers.Authorization = `Bearer ${options.token}`;
 
   let response: Response;
@@ -45,7 +48,9 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
     response = await fetch(`${API_BASE}${path}`, {
       method: options.method ?? 'GET',
       headers,
-      ...(options.body !== undefined && { body: JSON.stringify(options.body) }),
+      ...(options.body !== undefined && {
+        body: isForm ? (options.body as FormData) : JSON.stringify(options.body),
+      }),
       ...(options.signal && { signal: options.signal }),
     });
   } catch (error) {

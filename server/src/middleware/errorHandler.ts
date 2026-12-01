@@ -18,7 +18,8 @@ export const notFound: RequestHandler = () => {
 
 export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, next) => {
   const appError = toAppError(error);
-  if (appError.status >= 500) req.log.error({ err: error }, 'request failed');
+  // Unexpected failures only; a deliberate 503 (a feature switched off) is not one.
+  if (appError.code === 'INTERNAL') req.log.error({ err: error }, 'request failed');
 
   if (res.headersSent) {
     next(error); // Express closes the connection

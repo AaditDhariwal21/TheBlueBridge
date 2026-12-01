@@ -64,7 +64,7 @@ export function selectReferredUsers(
       'u.occupation',
       'u.role',
       'u.status',
-      'u.avatar_url',
+      'u.avatar_key',
       'u.created_at',
       sql<string>`u.created_at::text`.as('created_at_key'),
       'referrer.user_id as referrer_id',

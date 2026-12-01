@@ -5,6 +5,7 @@ import {
   type UserRole,
   type UserStatus,
 } from '../../db/schema.ts';
+import type { AvatarUrl } from '../../lib/avatarStorage.ts';
 import {
   generateReferralCode,
   isWellFormedReferralCode,
@@ -73,6 +74,7 @@ export async function issueReferralCode(trx: Db, userId: string): Promise<void> 
  */
 export async function listReferrals(
   db: Db,
+  avatarUrl: AvatarUrl,
   referrerId: string,
   page: { limit: number; cursor?: Cursor | undefined },
 ): Promise<ReferralsDto> {
@@ -102,7 +104,7 @@ export async function listReferrals(
       occupation: row.occupation,
       role: row.role,
       status: row.status,
-      avatarUrl: row.avatar_url,
+      avatarUrl: avatarUrl(row.avatar_key),
       joinedAt: row.created_at.toISOString(),
       referredBy: { id: row.referrer_id, name: row.referrer_name },
     })),

@@ -1,4 +1,5 @@
 import { NAV_LINKS } from '../../app/site';
+import { NotificationMenu } from '../../features/notifications/components/NotificationMenu';
 import { cn } from '../../lib/cn';
 import { useScrolled } from '../../lib/useScrolled';
 import { Wordmark } from '../ui/Wordmark';
@@ -20,20 +21,23 @@ export function Header() {
       <Container className="flex h-header items-center justify-between">
         <Wordmark />
 
-        <nav aria-label="Main" className="hidden sm:block">
-          <ul className="flex items-center gap-6 text-sm md:gap-8">
-            {NAV_LINKS.map((link) => (
-              <li key={link.to}>
-                <NavItem {...link} />
+        {/* The bell sits by the account link on wide screens, by the menu button on phones. */}
+        <div className="flex items-center gap-1 sm:gap-3 md:gap-5">
+          <nav aria-label="Main" className="hidden sm:block">
+            <ul className="flex items-center gap-6 text-sm md:gap-8">
+              {NAV_LINKS.map((link) => (
+                <li key={link.to}>
+                  <NavItem {...link} />
+                </li>
+              ))}
+              <li>
+                <AccountLink />
               </li>
-            ))}
-            <li>
-              <AccountLink />
-            </li>
-          </ul>
-        </nav>
-
-        <MobileNav />
+            </ul>
+          </nav>
+          <NotificationMenu className="sm:-mr-2.5" />
+          <MobileNav />
+        </div>
       </Container>
     </header>
   );

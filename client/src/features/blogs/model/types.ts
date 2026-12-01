@@ -16,8 +16,8 @@ export interface User {
   name: string;
   /** Their occupation. Plain descriptive text, not a role. */
   profession: string;
-  /** One or two letters for the generated avatar. */
-  initials: string;
+  /** Profile photo; null shows their initials. */
+  avatarUrl: string | null;
 }
 
 export interface Blog {

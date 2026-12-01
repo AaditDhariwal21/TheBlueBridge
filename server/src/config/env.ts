@@ -15,6 +15,35 @@ const origin = z.url({ protocol: /^https?$/ }).refine((value) => new URL(value).
   error: 'Each origin must look like https://example.com (no path or trailing slash).',
 });
 
+/** Cloudflare R2 (profile photos). All five together, or none (photos switched off). */
+const R2_KEYS = [
+  'R2_ACCOUNT_ID',
+  'R2_ACCESS_KEY_ID',
+  'R2_SECRET_ACCESS_KEY',
+  'R2_BUCKET',
+  'R2_PUBLIC_BASE_URL',
+] as const;
+
+const r2Shape = {
+  /** Cloudflare Dashboard > R2 > Account ID (32 hex characters). Not a secret. */
+  R2_ACCOUNT_ID: z
+    .string()
+    .regex(/^[0-9a-f]{32}$/, { error: 'Must be the 32-character Cloudflare account ID.' })
+    .optional(),
+  /** SECRET pair from an R2 API token scoped to the bucket (Object Read & Write). */
+  R2_ACCESS_KEY_ID: z.string().min(16).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().min(32).optional(),
+  R2_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, { error: 'Must be an R2 bucket name.' })
+    .optional(),
+  /** The bucket's public URL (r2.dev or a custom domain), e.g. https://pub-….r2.dev. */
+  R2_PUBLIC_BASE_URL: z
+    .url({ protocol: /^https$/, error: 'Must be an https:// URL.' })
+    .transform((value) => value.replace(/\/+$/, ''))
+    .optional(),
+};
+
 const databaseShape = {
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/, error: 'Must be a postgres:// URL.' }),
@@ -75,9 +104,21 @@ const serverSchema = z
       .refine((key) => !key.startsWith('sb_publishable_'), {
         error: 'This is the publishable key. The server needs the secret key (sb_secret_...).',
       }),
+    ...r2Shape,
   })
   .superRefine((env, ctx) => {
     checkDatabaseEnv(env, ctx);
+    // Half a configuration would fail on the first upload; say so at boot instead.
+    const missing = R2_KEYS.filter((key) => env[key] === undefined);
+    if (missing.length > 0 && missing.length < R2_KEYS.length) {
+      for (const key of missing) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: 'Set all five R2_* variables, or none (profile photos are then off).',
+        });
+      }
+    }
     if (env.NODE_ENV === 'production' && !env.SUPABASE_URL.startsWith('https://')) {
       ctx.addIssue({ code: 'custom', path: ['SUPABASE_URL'], message: 'Must be https.' });
     }
@@ -115,6 +156,17 @@ export interface ServerConfig {
   corsOrigins: string[];
   database: DatabaseConfig;
   supabase: { url: string; secretKey: string };
+  /** Null when the R2_* variables are unset: profile photos are then switched off. */
+  r2: R2Config | null;
+}
+
+export interface R2Config {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  /** No trailing slash. */
+  publicBaseUrl: string;
 }
 
 type Env = Record<string, string | undefined>;
@@ -131,7 +183,28 @@ export function loadServerConfig(env: Env = process.env): ServerConfig {
     corsOrigins: parsed.CORS_ORIGINS,
     database: toDatabaseConfig(parsed),
     supabase: { url: parsed.SUPABASE_URL, secretKey: parsed.SUPABASE_SECRET_KEY },
+    r2: toR2Config(parsed),
   };
+}
+
+function toR2Config(parsed: z.output<typeof serverSchema>): R2Config | null {
+  const {
+    R2_ACCOUNT_ID: accountId,
+    R2_ACCESS_KEY_ID: accessKeyId,
+    R2_SECRET_ACCESS_KEY: secretAccessKey,
+    R2_BUCKET: bucket,
+    R2_PUBLIC_BASE_URL: publicBaseUrl,
+  } = parsed;
+  if (
+    accountId === undefined ||
+    accessKeyId === undefined ||
+    secretAccessKey === undefined ||
+    bucket === undefined ||
+    publicBaseUrl === undefined
+  ) {
+    return null;
+  }
+  return { accountId, accessKeyId, secretAccessKey, bucket, publicBaseUrl };
 }
 
 /** For the migrate and seed scripts, which need only the database. */

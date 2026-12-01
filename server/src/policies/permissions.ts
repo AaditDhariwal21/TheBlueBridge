@@ -15,6 +15,11 @@ import type { UserRole, UserStatus } from '../db/schema.ts';
  *               promotes members to ambassador and back, and uses the admin panel.
  * - The author of a query, of any role, may reply under their own query.
  * - A rejected applicant may reapply (back to pending).
+ * - Any approved account changes its own profile photo, and nobody else's.
+ * - An approved ambassador may ask to change her categories (1 to 3); only an admin decides,
+ *   while the request waits. Members cannot ask to become ambassadors this way.
+ * - Everyone reads only their own notifications; approved admins also see the admin queues
+ *   (applications and category requests waiting).
  * - On an approved account the role changes only between member and ambassador, by another
  *   admin (canPromoteToAmbassador, canDemoteToMember). Nobody becomes or stops being an admin
  *   through the API, and no admin changes their own role.
@@ -107,6 +112,29 @@ export function canPromoteToAmbassador(actor: Actor | null, target: RoleChangeTa
 /** Demote an approved ambassador to member: another approved admin only. */
 export function canDemoteToMember(actor: Actor | null, target: RoleChangeTarget): boolean {
   return canChangeRole(actor, target) && target.role === 'ambassador';
+}
+
+/** Upload, replace or remove one's own profile photo: any approved account. */
+export function canChangeAvatar(actor: Actor | null): boolean {
+  return isApproved(actor);
+}
+
+/** Ask an admin to change one's categories: approved ambassadors only. */
+export function canRequestCategoryChange(actor: Actor | null): boolean {
+  return isApproved(actor) && actor.role === 'ambassador';
+}
+
+/** Approve or reject an ambassador's category change request: an admin, while it waits. */
+export function canReviewCategoryRequest(
+  actor: Actor | null,
+  request: { readonly status: string },
+): boolean {
+  return canUseAdminPanel(actor) && request.status === 'pending';
+}
+
+/** Hear about the admin queues (applications and category requests waiting): admins. */
+export function seesAdminQueues(actor: Actor | null): boolean {
+  return canUseAdminPanel(actor);
 }
 
 /** Send a new application after a rejection. Admins are never applicants. */

@@ -19,7 +19,7 @@ function profileColumns(eb: ProfileScope) {
     'u.name',
     'u.occupation',
     'u.role',
-    'u.avatar_url',
+    'u.avatar_key',
     'u.phone_number',
     'u.created_at',
     'au.email',
@@ -99,7 +99,7 @@ export function selectMembers(
       'u.occupation',
       'u.role',
       'u.status',
-      'u.avatar_url',
+      'u.avatar_key',
       'u.role_rank',
       sql<string>`lower(u.name)`.as('name_key'),
     ])

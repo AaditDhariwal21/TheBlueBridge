@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useToast } from '../../components/ui/toast';
 import { ApiError, retryTransient } from '../../lib/api';
 import { clearQueryCache, onRevalidate } from '../../lib/queryCache';
+import { expectSignInSummary } from '../notifications/signInSummary';
 import { fetchMe } from './api';
 import {
   AuthContext,
@@ -176,6 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (!error) {
         announce.current = 'signedIn';
+        expectSignInSummary(); // "You have N new notifications", once, for this sign-in
         return { ok: true };
       }
       restoreChoice();

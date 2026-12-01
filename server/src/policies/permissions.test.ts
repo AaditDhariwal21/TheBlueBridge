@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import { USER_STATUSES, type UserRole, type UserStatus } from '../db/schema.ts';
 import {
+  canChangeAvatar,
   canComment,
   canCreateQueryBlog,
   canDeleteQueryBlog,
@@ -12,10 +13,13 @@ import {
   canPromoteToAmbassador,
   canReapply,
   canReplyUnderQuery,
+  canRequestCategoryChange,
   canReviewApplication,
+  canReviewCategoryRequest,
   canUseAdminPanel,
   canWriteBlog,
   isApproved,
+  seesAdminQueues,
   type ScopedActor,
 } from './permissions.ts';
 
@@ -228,6 +232,49 @@ describe('canPromoteToAmbassador and canDemoteToMember', () => {
     for (const who of [member, ambassador, null, actor('admin', { status: 'pending' })]) {
       assert.equal(canPromoteToAmbassador(who, target('member')), false);
       assert.equal(canDemoteToMember(who, target('ambassador')), false);
+    }
+  });
+});
+
+describe('canChangeAvatar', () => {
+  it('lets every approved account change its own photo', () => {
+    for (const a of [member, ambassador, admin]) assert.equal(canChangeAvatar(a), true, a.role);
+  });
+
+  it('refuses visitors and accounts that are not approved', () => {
+    assert.equal(canChangeAvatar(null), false);
+    for (const status of NOT_APPROVED) {
+      assert.equal(canChangeAvatar(actor('member', { status })), false, status);
+    }
+  });
+});
+
+describe('category change requests', () => {
+  it('lets only approved ambassadors ask', () => {
+    assert.equal(canRequestCategoryChange(ambassador), true);
+    for (const who of [member, admin, null]) assert.equal(canRequestCategoryChange(who), false);
+    for (const status of NOT_APPROVED) {
+      assert.equal(canRequestCategoryChange(actor('ambassador', { status })), false, status);
+    }
+  });
+
+  it('lets only approved admins decide, and only while the request waits', () => {
+    assert.equal(canReviewCategoryRequest(admin, { status: 'pending' }), true);
+    for (const status of ['approved', 'rejected', 'cancelled']) {
+      assert.equal(canReviewCategoryRequest(admin, { status }), false, status);
+    }
+    for (const who of [member, ambassador, null, actor('admin', { status: 'pending' })]) {
+      assert.equal(canReviewCategoryRequest(who, { status: 'pending' }), false);
+    }
+  });
+});
+
+describe('seesAdminQueues', () => {
+  it('shows the admin queues to approved admins only', () => {
+    assert.equal(seesAdminQueues(admin), true);
+    for (const who of [member, ambassador, null]) assert.equal(seesAdminQueues(who), false);
+    for (const status of NOT_APPROVED) {
+      assert.equal(seesAdminQueues(actor('admin', { status })), false, status);
     }
   });
 });

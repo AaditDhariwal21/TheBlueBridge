@@ -1,6 +1,8 @@
+import type { Logger } from 'pino';
 import { z } from 'zod';
 
 import type { Db, UserRole, UserStatus } from '../../db/schema.ts';
+import type { AvatarUrl } from '../../lib/avatarStorage.ts';
 import { paginate, type Cursor } from '../../lib/cursor.ts';
 import { AppError, validationError, type FieldErrors } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
@@ -16,6 +18,11 @@ import {
   type AdminActionDto,
 } from '../adminLog/adminLog.service.ts';
 import { listCategories, type Category } from '../categories/categories.service.ts';
+import {
+  closePendingRequestOf,
+  countWaitingRequests,
+} from '../categoryRequests/categoryRequests.service.ts';
+import { notify } from '../notifications/notifications.service.ts';
 import { findWeeklyHours } from '../profileOptions/profileOptions.service.ts';
 import { listReferrals, type ReferralsDto } from '../referrals/referrals.service.ts';
 import { getApplicationDetails, type ApplicationDetailsDto } from '../users/users.service.ts';
@@ -57,7 +64,7 @@ interface ProfileRow {
   name: string;
   occupation: string;
   role: UserRole;
-  avatar_url: string | null;
+  avatar_key: string | null;
   phone_number: string;
   email: string | null;
   categories: Category[];
@@ -71,14 +78,18 @@ interface ProfileRow {
  * For now it returns every profile field, application answers included. The review note is
  * not profile data: only the person herself and admins see it.
  */
-export function toPublicProfile(row: ProfileRow, details: ApplicationDetailsDto): PublicProfileDto {
+export function toPublicProfile(
+  row: ProfileRow,
+  details: ApplicationDetailsDto,
+  avatarUrl: AvatarUrl,
+): PublicProfileDto {
   return {
     ...details,
     id: row.user_id,
     name: row.name,
     occupation: row.occupation,
     role: row.role,
-    avatarUrl: row.avatar_url,
+    avatarUrl: avatarUrl(row.avatar_key),
     categories: row.categories,
     phoneNumber: row.phone_number,
     email: row.email,
@@ -92,19 +103,22 @@ export type MemberSummaryDto = Pick<
   'id' | 'name' | 'occupation' | 'role' | 'avatarUrl'
 >;
 
-function toMemberSummary(row: {
-  user_id: string;
-  name: string;
-  occupation: string;
-  role: UserRole;
-  avatar_url: string | null;
-}): MemberSummaryDto {
+function toMemberSummary(
+  row: {
+    user_id: string;
+    name: string;
+    occupation: string;
+    role: UserRole;
+    avatar_key: string | null;
+  },
+  avatarUrl: AvatarUrl,
+): MemberSummaryDto {
   return {
     id: row.user_id,
     name: row.name,
     occupation: row.occupation,
     role: row.role,
-    avatarUrl: row.avatar_url,
+    avatarUrl: avatarUrl(row.avatar_key),
   };
 }
 
@@ -143,6 +157,7 @@ async function pageOfMembers(
  */
 export async function listDirectory(
   db: Db,
+  avatarUrl: AvatarUrl,
   query: {
     limit: number;
     cursor?: DirectoryCursor | undefined;
@@ -155,7 +170,7 @@ export async function listDirectory(
     { status: 'approved', q: query.q, roles: query.roles },
     query,
   );
-  return { members: items.map(toMemberSummary), nextCursor, counts };
+  return { members: items.map((row) => toMemberSummary(row, avatarUrl)), nextCursor, counts };
 }
 
 /** How many approved people the community has (admins, ambassadors and members). Public. */
@@ -165,14 +180,18 @@ export async function getCommunitySize(db: Db): Promise<number> {
 }
 
 /** An approved member's full profile. Unknown, unapproved and malformed ids all get one 404. */
-export async function getMemberProfile(db: Db, id: string): Promise<PublicProfileDto> {
+export async function getMemberProfile(
+  db: Db,
+  avatarUrl: AvatarUrl,
+  id: string,
+): Promise<PublicProfileDto> {
   const [row, details] = userId.safeParse(id).success
     ? await Promise.all([findApprovedProfile(db, id), getApplicationDetails(db, id)])
     : [];
   if (!row || !details) {
     throw new AppError('NOT_FOUND', 'This member doesn’t exist or isn’t active.');
   }
-  return toPublicProfile(row, details);
+  return toPublicProfile(row, details, avatarUrl);
 }
 
 /* ------------------------------------------------------------------- admin */
@@ -201,6 +220,7 @@ const REFERRALS_FIRST_PAGE = 10;
 /** Everyone, in directory order, optionally filtered by status, role and search. */
 export async function listMembersForAdmin(
   db: Db,
+  avatarUrl: AvatarUrl,
   query: {
     limit: number;
     cursor?: DirectoryCursor | undefined;
@@ -220,13 +240,17 @@ export async function listMembersForAdmin(
   };
   const { items, nextCursor, counts } = await pageOfMembers(db, filter, query);
   return {
-    members: items.map((row) => ({ ...toMemberSummary(row), status: row.status })),
+    members: items.map((row) => ({ ...toMemberSummary(row, avatarUrl), status: row.status })),
     nextCursor,
     counts,
   };
 }
 
-export async function getMemberForAdmin(db: Db, id: string): Promise<AdminMemberDto> {
+export async function getMemberForAdmin(
+  db: Db,
+  avatarUrl: AvatarUrl,
+  id: string,
+): Promise<AdminMemberDto> {
   if (!userId.safeParse(id).success) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
   const [row, details, history] = await Promise.all([
     findMemberForAdmin(db, id),
@@ -236,7 +260,7 @@ export async function getMemberForAdmin(db: Db, id: string): Promise<AdminMember
   if (!row || !details) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
   return {
     member: {
-      ...toPublicProfile(row, details),
+      ...toPublicProfile(row, details, avatarUrl),
       status: row.status,
       reviewedAt: row.reviewed_at?.toISOString() ?? null,
       reviewNote: row.review_note,
@@ -246,18 +270,26 @@ export async function getMemberForAdmin(db: Db, id: string): Promise<AdminMember
       row.referrer_id === null || row.referrer_name === null || row.referrer_role === null
         ? null
         : { id: row.referrer_id, name: row.referrer_name, role: row.referrer_role },
-    referrals: await listReferrals(db, row.user_id, { limit: REFERRALS_FIRST_PAGE }),
+    referrals: await listReferrals(db, avatarUrl, row.user_id, { limit: REFERRALS_FIRST_PAGE }),
   };
 }
 
 /** Everyone who joined with this member's code, page by page. */
 export async function listMemberReferrals(
   db: Db,
+  avatarUrl: AvatarUrl,
   id: string,
   page: { limit: number; cursor?: Cursor | undefined },
 ): Promise<ReferralsDto> {
   if (!userId.safeParse(id).success) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
-  return listReferrals(db, id, page);
+  return listReferrals(db, avatarUrl, id, page);
+}
+
+/** What an admin action needs: the database, photo URLs, and the request's logger. */
+export interface AdminActionDeps {
+  db: Db;
+  avatarUrl: AvatarUrl;
+  log: Logger;
 }
 
 /**
@@ -265,12 +297,12 @@ export async function listMemberReferrals(
  * what they applied for.
  */
 export function approveMember(
-  db: Db,
+  deps: AdminActionDeps,
   viewer: Viewer,
   id: string,
   note: string | null,
 ): Promise<AdminMemberDto> {
-  return reviewApplication(db, viewer, id, { status: 'approved', note });
+  return reviewApplication(deps, viewer, id, { status: 'approved', note });
 }
 
 /**
@@ -278,25 +310,26 @@ export function approveMember(
  * in, read the note and reapply (POST /me/reapply).
  */
 export function rejectMember(
-  db: Db,
+  deps: AdminActionDeps,
   viewer: Viewer,
   id: string,
   note: string,
 ): Promise<AdminMemberDto> {
-  return reviewApplication(db, viewer, id, { status: 'rejected', note });
+  return reviewApplication(deps, viewer, id, { status: 'rejected', note });
 }
 
 /**
  * The decision and its log entry (with the note) are one transaction, with the applicant's
  * row locked first, so two admins deciding at once are serialised and the second sees the
- * first's result.
+ * first's result. She is notified once it has committed.
  */
 async function reviewApplication(
-  db: Db,
+  deps: AdminActionDeps,
   viewer: Viewer,
   id: string,
   decision: { status: 'approved' | 'rejected'; note: string | null },
 ): Promise<AdminMemberDto> {
+  const { db } = deps;
   if (!canUseAdminPanel(viewer)) {
     throw new AppError('FORBIDDEN', 'Only admins can review applications.');
   }
@@ -316,7 +349,13 @@ async function reviewApplication(
       reason: decision.note,
     });
   });
-  return getMemberForAdmin(db, id);
+  await notify(deps, {
+    kind: 'application_reviewed',
+    actorId: viewer.id,
+    userId: id,
+    approved: decision.status === 'approved',
+  });
+  return getMemberForAdmin(db, deps.avatarUrl, id);
 }
 
 /** What the log calls each decision: [for a member, for an ambassador]. */
@@ -333,11 +372,12 @@ const REVIEW_ACTIONS = {
  * double submit or two admins at once cannot promote twice: the second gets CONFLICT.
  */
 export async function promoteMember(
-  db: Db,
+  deps: AdminActionDeps,
   viewer: Viewer,
   id: string,
   input: PromoteInput,
 ): Promise<AdminMemberDto> {
+  const { db } = deps;
   if (!canUseAdminPanel(viewer)) throw new AppError('FORBIDDEN', 'Only admins can change roles.');
   if (!userId.safeParse(id).success) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
 
@@ -377,20 +417,28 @@ export async function promoteMember(
       },
     });
   });
-  return getMemberForAdmin(db, id);
+  await notify(deps, {
+    kind: 'role_changed',
+    actorId: viewer.id,
+    userId: id,
+    toRole: 'ambassador',
+  });
+  return getMemberForAdmin(db, deps.avatarUrl, id);
 }
 
 /**
  * Demotes an approved ambassador to member: her category links are deleted and her hours
- * cleared, so she is a plain member; her blogs, comments and answers stay. The log entry keeps
- * what she had. One transaction, locked and re-checked like promoteMember.
+ * cleared, so she is a plain member; her blogs, comments and answers stay. A category change
+ * request she had waiting is closed (cancelled). The log entry keeps what she had. One
+ * transaction, locked and re-checked like promoteMember.
  */
 export async function demoteAmbassador(
-  db: Db,
+  deps: AdminActionDeps,
   viewer: Viewer,
   id: string,
   note: string | null,
 ): Promise<AdminMemberDto> {
+  const { db } = deps;
   if (!canUseAdminPanel(viewer)) throw new AppError('FORBIDDEN', 'Only admins can change roles.');
   if (!userId.safeParse(id).success) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
 
@@ -402,6 +450,7 @@ export async function demoteAmbassador(
     }
     const categories = await selectCategoriesOf(trx, id);
     const hours = await selectWeeklyHoursOf(trx, id);
+    await closePendingRequestOf(trx, id);
     await makeMember(trx, id);
     await logAdminAction(trx, {
       adminId: viewer.id,
@@ -412,7 +461,8 @@ export async function demoteAmbassador(
       details: { fromRole: 'ambassador', toRole: 'member', categories, weeklyHours: hours ?? null },
     });
   });
-  return getMemberForAdmin(db, id);
+  await notify(deps, { kind: 'role_changed', actorId: viewer.id, userId: id, toRole: 'member' });
+  return getMemberForAdmin(db, deps.avatarUrl, id);
 }
 
 /** Why a role change was refused, for a target read under the lock. */
@@ -437,15 +487,24 @@ function roleChangeRefusal(
   );
 }
 
-/** For the admin overview: how many applications wait, by the role applied for. */
-export async function getPendingCounts(
-  db: Db,
-): Promise<{ total: number; members: number; ambassadors: number }> {
-  const counts = { total: 0, members: 0, ambassadors: 0 };
-  for (const { role, count } of await countPendingByRole(db)) {
-    counts.total += count;
-    if (role === 'member') counts.members += count;
-    if (role === 'ambassador') counts.ambassadors += count;
+export interface AdminOverviewDto {
+  /** Applications waiting, by the role applied for. */
+  pending: { total: number; members: number; ambassadors: number };
+  /** Ambassadors' category change requests waiting. */
+  categoryRequests: { pending: number };
+}
+
+/** For the admin overview: what waits for a decision. */
+export async function getAdminOverview(db: Db): Promise<AdminOverviewDto> {
+  const [groups, waitingRequests] = await Promise.all([
+    countPendingByRole(db),
+    countWaitingRequests(db),
+  ]);
+  const pending = { total: 0, members: 0, ambassadors: 0 };
+  for (const { role, count } of groups) {
+    pending.total += count;
+    if (role === 'member') pending.members += count;
+    if (role === 'ambassador') pending.ambassadors += count;
   }
-  return counts;
+  return { pending, categoryRequests: { pending: waitingRequests } };
 }

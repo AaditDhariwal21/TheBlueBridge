@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
+import type { Logger } from 'pino';
+
 import type { BlogType, Db } from '../../db/schema.ts';
+import type { AvatarUrl } from '../../lib/avatarStorage.ts';
 import { encodeCursor, paginate, type Cursor } from '../../lib/cursor.ts';
 import { AppError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
@@ -11,6 +14,7 @@ import {
   canReplyUnderQuery,
 } from '../../policies/permissions.ts';
 import { getLiveBlog, toAuthor, type AuthorDto, type LiveBlog } from '../blogs/blogs.service.ts';
+import { notify } from '../notifications/notifications.service.ts';
 import { getScopedActor } from '../users/users.service.ts';
 import {
   findReplyTarget,
@@ -19,6 +23,7 @@ import {
   selectComment,
   selectThread,
   softDeleteComment,
+  type ReplyTarget,
   type ThreadRow,
 } from './comments.repository.ts';
 import type { CreateCommentInput } from './comments.schemas.ts';
@@ -75,17 +80,26 @@ export async function listAuthorComments(
   };
 }
 
-export async function listComments(db: Db, blogId: string): Promise<CommentDto[]> {
+export async function listComments(
+  db: Db,
+  avatarUrl: AvatarUrl,
+  blogId: string,
+): Promise<CommentDto[]> {
   const blog = await getLiveBlog(db, blogId);
-  return (await selectThread(db, blog.id)).map(toCommentDto);
+  return (await selectThread(db, blog.id)).map((row) => toCommentDto(row, avatarUrl));
 }
 
+/**
+ * Posts a comment, query or reply, then tells the people it concerns (the blog's author, the
+ * author replied to, the query's asker, or a new query's ambassadors) once it is saved.
+ */
 export async function createComment(
-  db: Db,
+  deps: { db: Db; avatarUrl: AvatarUrl; log: Logger },
   viewer: Viewer,
   blogId: string,
   input: CreateCommentInput,
 ): Promise<CommentDto> {
+  const { db } = deps;
   const blog = await getLiveBlog(db, blogId);
   const target =
     input.parentId === null ? null : await findReplyTarget(db, blog.id, input.parentId);
@@ -103,9 +117,15 @@ export async function createComment(
   }
 
   const id = await insertComment(db, { blogId: blog.id, userId: viewer.id, ...input });
+  await notify(deps, {
+    kind: 'comment_posted',
+    actorId: viewer.id,
+    blog: { id: blog.id, type: blog.type, authorId: blog.authorId, categoryIds: blog.categoryIds },
+    parent: target,
+  });
   const row = await selectComment(db, id);
   if (!row) throw new Error('Inserted comment not found');
-  return toCommentDto(row);
+  return toCommentDto(row, deps.avatarUrl);
 }
 
 /** Discussion: any approved member. Query Blog: anyone approved asks; replies follow the query rule. */
@@ -113,7 +133,7 @@ async function mayPost(
   db: Db,
   viewer: Viewer,
   blog: LiveBlog,
-  target: { rootAuthorId: string | null } | null,
+  target: ReplyTarget | null,
 ): Promise<boolean> {
   if (blog.type === 'discussion') return canComment(viewer);
   if (target === null) return canPostQuery(viewer);
@@ -146,12 +166,12 @@ export async function deleteComment(
   }
 }
 
-function toCommentDto(row: ThreadRow): CommentDto {
-  const { author_id, author_name, author_occupation, author_avatar_url } = row;
+function toCommentDto(row: ThreadRow, avatarUrl: AvatarUrl): CommentDto {
+  const { author_id, author_name, author_occupation, author_avatar_key } = row;
   const author =
     row.removed || author_id === null || author_name === null || author_occupation === null
       ? null
-      : toAuthor({ author_id, author_name, author_occupation, author_avatar_url });
+      : toAuthor({ author_id, author_name, author_occupation, author_avatar_key }, avatarUrl);
   return {
     id: row.comment_id,
     blogId: row.blog_id,

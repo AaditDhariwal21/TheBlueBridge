@@ -23,7 +23,7 @@ import {
   insertUser,
   type TestUser,
 } from '../support/fixtures.ts';
-import { startTestApp, type TestApp } from '../support/testApp.ts';
+import { serviceDeps, startTestApp, type TestApp } from '../support/testApp.ts';
 import { createTokenKit } from '../support/tokens.ts';
 
 interface LogPage {
@@ -322,7 +322,7 @@ describe('promoting and demoting members', { skip: skipWithoutDatabase }, () => 
       ]);
 
       let settled = false;
-      const racing = promoteMember(t.db, viewer, member.id, {
+      const racing = promoteMember(serviceDeps(t.db), viewer, member.id, {
         categoryIds: [finance],
         weeklyHours: '6_10',
         note: null,

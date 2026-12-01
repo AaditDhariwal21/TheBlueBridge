@@ -7,13 +7,18 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 import { useQuery } from '../../../lib/useQuery';
 import { plural } from '../../blogs/lib/text';
 import { fetchOverview } from '../api';
-import { ADMIN_PATH, pendingMembersPath } from '../paths';
+import { ADMIN_PATH, categoryRequestsPath, pendingMembersPath } from '../paths';
 
 const QUICK_LINKS = [
   {
     to: `${ADMIN_PATH}/members`,
     title: 'Community Directory',
     text: 'Everyone by role: see who invited whom, and approve applications.',
+  },
+  {
+    to: categoryRequestsPath,
+    title: 'Category requests',
+    text: 'Ambassadors asking to change their categories: approve or reject.',
   },
   {
     to: `${ADMIN_PATH}/query-blogs`,
@@ -30,7 +35,8 @@ const QUICK_LINKS = [
 /** The panel's landing section: what is waiting, and the way to everything else. */
 export function AdminOverview() {
   const overview = useQuery('admin/overview', fetchOverview);
-  const pending = overview.data;
+  const pending = overview.data?.pending;
+  const waitingRequests = overview.data?.categoryRequests.pending;
 
   return (
     <section aria-labelledby="admin-overview-title">
@@ -78,10 +84,26 @@ export function AdminOverview() {
         )}
       </Card>
 
+      {waitingRequests !== undefined && (
+        <Card className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm text-text-muted">Category requests waiting</p>
+            <p className="mt-1 font-display text-h2">{waitingRequests.toLocaleString('en-IN')}</p>
+          </div>
+          {waitingRequests > 0 ? (
+            <Link to={categoryRequestsPath} className={buttonClasses({ variant: 'outline' })}>
+              Review requests
+            </Link>
+          ) : (
+            <p className="text-sm text-text-muted">None waiting.</p>
+          )}
+        </Card>
+      )}
+
       <h3 className="mt-10 font-sans text-xs tracking-caps text-text-muted uppercase">
         Quick links
       </h3>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
         {QUICK_LINKS.map((link) => (
           <li key={link.to}>
             <Link

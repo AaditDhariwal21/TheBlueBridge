@@ -162,6 +162,11 @@ Site URL, and, if the API moves to its own domain, `connect-src` in `vercel.json
 | `DATABASE_SSL_CA_PATH` | `/etc/secrets/supabase-ca.crt` (plus the Secret File)                            | no      |
 | `SUPABASE_URL`         | `https://<prod-ref>.supabase.co`                                                 | no      |
 | `SUPABASE_SECRET_KEY`  | prod `sb_secret_…`                                                               | **yes** |
+| `R2_ACCOUNT_ID`        | Cloudflare account ID (32 hex characters)                                        | no      |
+| `R2_ACCESS_KEY_ID`     | the prod R2 API token's Access Key ID                                            | **yes** |
+| `R2_SECRET_ACCESS_KEY` | the prod R2 API token's Secret Access Key                                        | **yes** |
+| `R2_BUCKET`            | the prod bucket, e.g. `blue-bridge-avatars`                                      | no      |
+| `R2_PUBLIC_BASE_URL`   | the prod bucket's public URL, e.g. `https://pub-….r2.dev`                        | no      |
 
 Do **not** set `PORT`: Render provides it. The API refuses to start if anything is missing or
 wrong (for example a non-https `CORS_ORIGINS`, or no certificate path in production).
@@ -182,6 +187,35 @@ key or the database URL in Vercel.
 
 `server/.env` and `client/.env.local` as set up in `SUPABASE_SETUP.md`, pointing at the dev
 project. Leave `VITE_API_URL` and `CORS_ORIGINS` unset locally.
+
+---
+
+## Profile photos (Cloudflare R2)
+
+Photos are uploaded to the API, checked and re-encoded there (512 × 512 WebP, no metadata), and
+stored in an R2 bucket under `avatars/<user id>/<random id>.webp`. The database keeps only that
+key; the API turns it into a URL with `R2_PUBLIC_BASE_URL` (`server/src/lib/avatarStorage.ts`),
+so moving to a custom domain later is a change of that variable only. Each upload gets a new
+key, served with `Cache-Control: public, max-age=31536000, immutable`; the replaced photo is
+deleted. Use one bucket and one token per environment (dev, prod).
+
+1. Cloudflare dashboard → **R2 Object Storage** (enable R2 on the account if asked; the free tier
+   covers this). **Create bucket**: name it (e.g. `blue-bridge-avatars-dev`), location
+   Automatic, default storage class Standard.
+2. The bucket → **Settings** → **Public access** → **R2.dev subdomain** → **Allow access** (type
+   `allow`). Copy the **Public R2.dev Bucket URL** (`https://pub-….r2.dev`): that is
+   `R2_PUBLIC_BASE_URL`. (Later: **Custom Domains** → connect e.g. `media.example.com`, then
+   change only `R2_PUBLIC_BASE_URL`.)
+3. R2 overview → **Account details**: copy the **Account ID** (`R2_ACCOUNT_ID`).
+4. R2 overview → **API** → **Manage API tokens** → **Create Account API token** (or User API
+   token): permission **Object Read & Write**, **Apply to specific buckets only** → this bucket,
+   no expiry (or a long one, with a reminder to rotate). Create, then copy the **Access Key ID**
+   and **Secret Access Key** at once (shown once): `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
+5. Put the five values in `server/.env` (dev bucket) and in Render's environment (prod bucket;
+   the two keys are secrets). Restart the API. Without them the API still runs, with uploads
+   switched off.
+
+The site's Content-Security-Policy already allows `https:` images, so no Vercel change is needed.
 
 ---
 

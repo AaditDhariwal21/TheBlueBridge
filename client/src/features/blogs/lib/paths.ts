@@ -15,5 +15,11 @@ export const blogsTabPath = (tab: BlogsTab) =>
 /** The comments section's id on a blog's page: the target of a feed row's comment pill. */
 export const CONVERSATION_ID = 'conversation';
 
+/** The start of a link to one comment on its page: `#comment-<id>` (a notification's target). */
+export const COMMENT_HASH = '#comment-';
+
+/** A comment's element id on its blog or Query Blog page. */
+export const commentDomId = (commentId: string) => `${COMMENT_HASH.slice(1)}${commentId}`;
+
 /** Query param for the focused "continue thread" view on a blog or topic page. */
 export const THREAD_PARAM = 'thread';

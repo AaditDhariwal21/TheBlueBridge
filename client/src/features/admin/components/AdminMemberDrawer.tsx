@@ -33,7 +33,8 @@ import {
   promoteMember,
   rejectMember,
 } from '../api';
-import { ACTION_LABELS, describeRoleChange } from '../paths';
+import { refreshUnreadCount } from '../../notifications/api';
+import { ACTION_LABELS, describeDetails } from '../paths';
 import type { AdminActionEntry, AdminMember, AdminMemberSummary, PromoteInput } from '../types';
 import { PromoteDialog } from './PromoteDialog';
 
@@ -120,6 +121,7 @@ function MemberRecord({ id, onChanged }: { id: string; onChanged: (member: Admin
         : await rejectMember(member.id, note ?? '');
     record.set(updated);
     setActing(null);
+    refreshUnreadCount(); // "N profiles waiting" may have just gone down
     toast.success(
       decision === 'approve'
         ? `${member.name} is approved. They can post and invite others now.`
@@ -344,7 +346,7 @@ function DecisionHistory({ entries }: { entries: readonly AdminActionEntry[] }) 
             <span className="text-text-muted">· {DATE.format(new Date(entry.createdAt))}</span>
           </p>
           {entry.details && (
-            <p className="mt-1 text-text-muted">{describeRoleChange(entry.details)}</p>
+            <p className="mt-1 text-text-muted">{describeDetails(entry.details)}</p>
           )}
           {entry.reason && (
             <p className="mt-1 border-l-2 border-border pl-3 wrap-break-word whitespace-pre-line text-text-muted">

@@ -68,8 +68,9 @@ Tokens are defined in two layers in `src/styles/tokens.css`:
 
 Sections choose a **tone**. The default tone is light (paper). `data-tone="inverse"` on a
 section re-points the same semantic names to the navy scheme, so one `<Button>` or
-`<Input>` works on either band without variants. The same mechanism makes a future
-dark mode a single extra scope (`[data-theme="dark"]`).
+`<Input>` works on either band without variants. `data-tone="default"` points them back to
+paper inside an inverse band (the notifications menu that opens from the navy header). The
+same mechanism makes a future dark mode a single extra scope (`[data-theme="dark"]`).
 
 | Role                     | Token                   | Default (paper)     | Inverse (navy)                  |
 | ------------------------ | ----------------------- | ------------------- | ------------------------------- |

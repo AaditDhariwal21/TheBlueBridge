@@ -21,3 +21,14 @@ export function destinationAfterSignIn(me: Me, next: string | null): string {
 export function signInPathFor(returnTo: string): string {
   return `${AUTH_PATHS.signIn}?next=${encodeURIComponent(returnTo)}`;
 }
+
+/** Sections of the account page that links (and notifications) point at: `/account#<id>`. */
+export const ACCOUNT_SECTIONS = {
+  profile: 'profile',
+  notifications: 'notifications',
+  categories: 'categories',
+} as const;
+
+export function accountSectionPath(section: keyof typeof ACCOUNT_SECTIONS): string {
+  return `${AUTH_PATHS.account}#${ACCOUNT_SECTIONS[section]}`;
+}

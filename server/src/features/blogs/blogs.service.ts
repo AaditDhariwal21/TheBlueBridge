@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { BlogType, Db } from '../../db/schema.ts';
 import { encodeCursor, paginate, type Cursor } from '../../lib/cursor.ts';
 import { AppError, validationError } from '../../lib/errors.ts';
+import type { AvatarUrl } from '../../lib/avatarStorage.ts';
 import type { RichDoc } from '../../lib/richText.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
 import {
@@ -89,6 +90,7 @@ const blogId = z.uuid();
  */
 export async function listFeed(
   db: Db,
+  avatarUrl: AvatarUrl,
   request: FeedRequest,
 ): Promise<{ blogs: BlogDto[]; nextCursor: string | null }> {
   const { limit, categoryIds } = request;
@@ -97,20 +99,20 @@ export async function listFeed(
     const { items, nextCursor } = paginate(rows, limit, (row) =>
       encodeCursor({ createdAt: row.created_at_key, id: row.blog_id }),
     );
-    return { blogs: items.map(toBlogDto), nextCursor };
+    return { blogs: items.map((row) => toBlogDto(row, avatarUrl)), nextCursor };
   }
   if (request.tsquery === null) return { blogs: [], nextCursor: null };
   const rows = await selectFeedSearch(db, request.tsquery, categoryIds, request);
   const { items, nextCursor } = paginate(rows, limit, (row) =>
     searchCursor.encode({ r: row.rank_key, t: row.created_at_key, id: row.blog_id }),
   );
-  return { blogs: items.map(toBlogDto), nextCursor };
+  return { blogs: items.map((row) => toBlogDto(row, avatarUrl)), nextCursor };
 }
 
-export async function getBlog(db: Db, id: string): Promise<BlogDetailDto> {
+export async function getBlog(db: Db, avatarUrl: AvatarUrl, id: string): Promise<BlogDetailDto> {
   const row = blogId.safeParse(id).success ? await selectDiscussionBlog(db, id) : undefined;
   if (!row) throw new AppError('NOT_FOUND', 'This blog doesn’t exist or was removed.');
-  return { ...toBlogDto(row), body: row.body, content: row.content };
+  return { ...toBlogDto(row, avatarUrl), body: row.body, content: row.content };
 }
 
 /**
@@ -119,6 +121,7 @@ export async function getBlog(db: Db, id: string): Promise<BlogDetailDto> {
  */
 export async function listAuthorBlogs(
   db: Db,
+  avatarUrl: AvatarUrl,
   authorId: string,
   page: { limit: number; cursor?: Cursor | undefined },
 ): Promise<{ blogs: MyBlogDto[]; nextCursor: string | null }> {
@@ -127,11 +130,15 @@ export async function listAuthorBlogs(
   const { items, nextCursor } = paginate(rows, page.limit, (row) =>
     encodeCursor({ createdAt: row.created_at_key, id: row.blog_id }),
   );
-  return { blogs: items.map((row) => ({ ...toBlogDto(row), type: row.type })), nextCursor };
+  return {
+    blogs: items.map((row) => ({ ...toBlogDto(row, avatarUrl), type: row.type })),
+    nextCursor,
+  };
 }
 
 export async function createBlog(
   db: Db,
+  avatarUrl: AvatarUrl,
   viewer: Viewer,
   input: CreateBlogInput,
 ): Promise<BlogDetailDto> {
@@ -150,24 +157,29 @@ export async function createBlog(
       categoryIds: input.categoryIds,
     }),
   );
-  return getBlog(db, id);
+  return getBlog(db, avatarUrl, id);
 }
 
 /* ------------------------------------------------------------------- query */
 
-export async function listQueryBlogs(db: Db): Promise<QueryBlogDto[]> {
-  return (await selectQueryBlogs(db)).flatMap(toQueryBlogDto);
+export async function listQueryBlogs(db: Db, avatarUrl: AvatarUrl): Promise<QueryBlogDto[]> {
+  return (await selectQueryBlogs(db)).flatMap((row) => toQueryBlogDto(row, avatarUrl));
 }
 
-export async function getQueryBlog(db: Db, id: string): Promise<QueryBlogDto> {
+export async function getQueryBlog(
+  db: Db,
+  avatarUrl: AvatarUrl,
+  id: string,
+): Promise<QueryBlogDto> {
   const rows = blogId.safeParse(id).success ? await selectQueryBlogs(db, id) : [];
-  const [queryBlog] = rows.flatMap(toQueryBlogDto);
+  const [queryBlog] = rows.flatMap((row) => toQueryBlogDto(row, avatarUrl));
   if (!queryBlog) throw new AppError('NOT_FOUND', 'This Query Blog doesn’t exist or was removed.');
   return queryBlog;
 }
 
 export async function createQueryBlog(
   db: Db,
+  avatarUrl: AvatarUrl,
   viewer: Viewer,
   input: CreateQueryBlogInput,
 ): Promise<QueryBlogDto> {
@@ -206,7 +218,7 @@ export async function createQueryBlog(
     }
     throw error;
   }
-  return getQueryBlog(db, id);
+  return getQueryBlog(db, avatarUrl, id);
 }
 
 /* --------------------------------------------------------------- moderation */
@@ -216,13 +228,21 @@ export interface LiveBlog {
   id: string;
   type: BlogType;
   title: string;
+  /** Who wrote (or, for a Query Blog, started) it. */
+  authorId: string;
   categoryIds: string[];
 }
 
 export async function getLiveBlog(db: Db, id: string): Promise<LiveBlog> {
   const row = blogId.safeParse(id).success ? await selectBlogForWrite(db, id) : undefined;
   if (!row) throw new AppError('NOT_FOUND', 'This blog doesn’t exist or was removed.');
-  return { id: row.blog_id, type: row.type, title: row.title, categoryIds: row.category_ids };
+  return {
+    id: row.blog_id,
+    type: row.type,
+    title: row.title,
+    authorId: row.user_id,
+    categoryIds: row.category_ids,
+  };
 }
 
 /**
@@ -291,27 +311,33 @@ async function removeQueryBlog(
 
 /* ------------------------------------------------------------------ mapping */
 
-export function toAuthor(row: {
-  author_id: string;
-  author_name: string;
-  author_occupation: string;
-  author_avatar_url: string | null;
-}): AuthorDto {
+export function toAuthor(
+  row: {
+    author_id: string;
+    author_name: string;
+    author_occupation: string;
+    author_avatar_key: string | null;
+  },
+  avatarUrl: AvatarUrl,
+): AuthorDto {
   return {
     id: row.author_id,
     name: row.author_name,
     occupation: row.author_occupation,
-    avatarUrl: row.author_avatar_url,
+    avatarUrl: avatarUrl(row.author_avatar_key),
   };
 }
 
-function toBlogDto(row: Awaited<ReturnType<typeof selectFeed>>[number]): BlogDto {
+function toBlogDto(
+  row: Awaited<ReturnType<typeof selectFeed>>[number],
+  avatarUrl: AvatarUrl,
+): BlogDto {
   return {
     id: row.blog_id,
     title: row.title,
     excerpt: row.excerpt,
     categories: row.categories,
-    author: toAuthor(row),
+    author: toAuthor(row, avatarUrl),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     readTimeMinutes: Math.max(1, Math.round(row.word_count / WORDS_PER_MINUTE)),
@@ -320,7 +346,10 @@ function toBlogDto(row: Awaited<ReturnType<typeof selectFeed>>[number]): BlogDto
 }
 
 /** Empty when the category is missing, which the database rules make impossible. */
-function toQueryBlogDto(row: Awaited<ReturnType<typeof selectQueryBlogs>>[number]): QueryBlogDto[] {
+function toQueryBlogDto(
+  row: Awaited<ReturnType<typeof selectQueryBlogs>>[number],
+  avatarUrl: AvatarUrl,
+): QueryBlogDto[] {
   if (!row.category) return [];
   return [
     {
@@ -328,7 +357,7 @@ function toQueryBlogDto(row: Awaited<ReturnType<typeof selectQueryBlogs>>[number
       title: row.title,
       description: row.description,
       category: row.category,
-      author: toAuthor(row),
+      author: toAuthor(row, avatarUrl),
       createdAt: row.created_at.toISOString(),
       queryCount: row.query_count ?? 0,
       lastActivityAt: row.last_activity_at.toISOString(),

@@ -1,4 +1,4 @@
-import type { AdminAction, AdminTargetType, Db, RoleChangeDetails } from '../../db/schema.ts';
+import type { AdminAction, AdminActionDetails, AdminTargetType, Db } from '../../db/schema.ts';
 import { encodeCursor, paginate, type Cursor } from '../../lib/cursor.ts';
 import {
   insertAdminAction,
@@ -18,6 +18,8 @@ const TARGET_TYPE: Record<AdminAction, AdminTargetType> = {
   ambassador_rejected: 'user',
   member_promoted: 'user',
   ambassador_demoted: 'user',
+  category_request_approved: 'user',
+  category_request_rejected: 'user',
   query_blog_created: 'blog',
   query_blog_deleted: 'blog',
 };
@@ -29,8 +31,11 @@ export interface AdminActionEntry {
   /** The target's name or title right now: the entry keeps it even if the target changes. */
   targetLabel: string;
   reason: string | null;
-  /** Role changes only: what changed (admin_action_logs_details_check). */
-  details?: RoleChangeDetails;
+  /**
+   * Role changes and category requests only: what changed, or was asked
+   * (admin_action_logs_details_check).
+   */
+  details?: AdminActionDetails;
 }
 
 /**
@@ -57,8 +62,11 @@ export interface AdminActionDto {
   target: { type: AdminTargetType; id: string; label: string };
   /** The admin's note or reason, when they gave one. */
   reason: string | null;
-  /** Role changes: the roles, the categories given or removed, and the hours. Else null. */
-  details: RoleChangeDetails | null;
+  /**
+   * Role changes: the roles, the categories given or removed, and the hours. Category
+   * requests: her categories before and the set asked for. Else null.
+   */
+  details: AdminActionDetails | null;
   createdAt: string;
 }
 
