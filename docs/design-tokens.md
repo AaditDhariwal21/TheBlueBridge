@@ -95,9 +95,8 @@ dark mode a single extra scope (`[data-theme="dark"]`).
 **Category colours [new].** Each category has a `color` in the database (`public.category_color`:
 `pink`, `green`, `blue`, `orange`, `black`). The client maps it to tokens in
 `lib/categoryColor.ts`: the dot beside the category's name (`components/ui/CategoryDot.tsx`), and
-in the Blogs area a light tint (`--color-category-*-tint`: chips, thumbnail backgrounds) and a
-dark ink (`--color-category-*-ink`: thumbnail line art). Text on a tint is always `--color-text`.
-Same in every tone.
+in the Blogs area a light tint (`--color-category-*-tint`: chips). Text on a tint is always
+`--color-text`. Same in every tone. Blogs carry no imagery (no photos, no stand-in art).
 
 | Category         | `color`  | Token                     | Value               |
 | ---------------- | -------- | ------------------------- | ------------------- |
@@ -254,7 +253,7 @@ rectangle with a 1px `--color-border` hairline (cards, both side panels, the sea
 comment box, secondary `subtle` buttons) and no shadow. Comments sit on the page itself, below
 a rule, on blogs and Query Blogs alike. Only category tags and filter
 chips (`rounded-full`), avatars and dots are round. Navy is the only strong colour: category
-tints appear only on chips, dots and thumbnails. Every display title is Playfair 600 in
+tints appear only on chips and dots. Every display title is Playfair 600 in
 `--color-primary`, balanced: the page heading (32px), card titles (22px on desktop), side
 panel headings (22px), Query Blog titles (18px).
 

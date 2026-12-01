@@ -11,6 +11,7 @@ import type {
   AdminMemberSummary,
   MemberFilters,
   PendingCounts,
+  PromoteInput,
 } from './types';
 
 /** Every call needs an approved admin; the API checks that on each request. */
@@ -90,6 +91,25 @@ export async function approveMember(id: string, note: string | null): Promise<Ad
 /** Rejects a pending application with the required note that tells her why. */
 export async function rejectMember(id: string, note: string): Promise<AdminMember> {
   return (await adminRequest(`${memberPath(id)}/reject`, {
+    method: 'POST',
+    body: { note },
+  })) as AdminMember;
+}
+
+/**
+ * Makes an approved member an ambassador, with her categories, weekly hours and an optional
+ * note she'll see on her account; resolves to her updated record.
+ */
+export async function promoteMember(id: string, input: PromoteInput): Promise<AdminMember> {
+  return (await adminRequest(`${memberPath(id)}/promote`, {
+    method: 'POST',
+    body: input,
+  })) as AdminMember;
+}
+
+/** Makes an ambassador a member again (categories and hours cleared), with an optional note. */
+export async function demoteMember(id: string, note: string | null): Promise<AdminMember> {
+  return (await adminRequest(`${memberPath(id)}/demote`, {
     method: 'POST',
     body: { note },
   })) as AdminMember;

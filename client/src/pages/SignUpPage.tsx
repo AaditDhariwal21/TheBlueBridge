@@ -119,7 +119,8 @@ export function SignUpPage() {
               }
               throw error;
             }
-            const result = await signIn(answers.email.trim().toLowerCase(), answers.password);
+            // Signed in as before this option existed: remembered on this device.
+            const result = await signIn(answers.email.trim().toLowerCase(), answers.password, true);
             // On success the auth state changes and the effect above navigates.
             if (!result.ok) setStep({ name: 'received' });
           }}

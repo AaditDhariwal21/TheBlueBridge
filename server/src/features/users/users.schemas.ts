@@ -129,7 +129,7 @@ export const applicationFields = {
   occupation: singleLineText(1, L.occupationMax, 'Enter your occupation or job title.'),
   linkedinUrl,
 
-  journeyStage: optionCode('Choose where you are in your journey.'),
+  journeyStage: optionCode('Choose your career status.'),
   journeyStageOther: optionalSingleLineText(L.otherMax),
   joinReasons: optionCodes('Choose at least one reason.'),
   joinReasonOther: optionalSingleLineText(L.otherMax),

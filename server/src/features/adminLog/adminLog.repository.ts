@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 
-import type { AdminAction, AdminTargetType, Db } from '../../db/schema.ts';
+import type { AdminAction, AdminTargetType, Db, RoleChangeDetails } from '../../db/schema.ts';
 import { keysetBefore, type Cursor } from '../../lib/cursor.ts';
 
 export async function insertAdminAction(
@@ -12,6 +12,7 @@ export async function insertAdminAction(
     targetId: string;
     targetLabel: string;
     reason: string | null;
+    details: RoleChangeDetails | null;
   },
 ): Promise<void> {
   await db
@@ -23,6 +24,7 @@ export async function insertAdminAction(
       target_id: entry.targetId,
       target_label: entry.targetLabel,
       reason: entry.reason,
+      details: entry.details === null ? null : JSON.stringify(entry.details),
     })
     .execute();
 }
@@ -38,6 +40,7 @@ function entries(db: Db) {
       'l.target_id',
       'l.target_label',
       'l.reason',
+      'l.details',
       'l.created_at',
       sql<string>`l.created_at::text`.as('created_at_key'),
       'admin.user_id as admin_id',
@@ -75,4 +78,20 @@ export function selectTargetActions(db: Db, targetId: string, limit: number) {
     .orderBy('l.log_id', 'desc')
     .limit(limit)
     .execute();
+}
+
+/**
+ * The latest role change (promotion or demotion) of one user: just its note and time
+ * (admin_action_logs_target_idx: her entries newest first, filtered by action).
+ */
+export function selectLatestRoleChange(db: Db, userId: string) {
+  return db
+    .selectFrom('admin_action_logs')
+    .select(['reason', 'created_at'])
+    .where('target_id', '=', userId)
+    .where('action', 'in', ['member_promoted', 'ambassador_demoted'])
+    .orderBy('created_at', 'desc')
+    .orderBy('log_id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
 }

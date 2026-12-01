@@ -25,6 +25,11 @@ export interface Me extends ApplicationDetails {
    * the Blue Bridge team". Null when there is none, and again once she reapplies.
    */
   reviewNote: string | null;
+  /**
+   * The note an admin left with her latest promotion or demotion, and its date; null when
+   * there was none or it came without a note.
+   */
+  roleChangeNote: { note: string; createdAt: string } | null;
   createdAt: string;
 }
 

@@ -6,8 +6,10 @@ import {
   canComment,
   canCreateQueryBlog,
   canDeleteQueryBlog,
+  canDemoteToMember,
   canModerate,
   canPostQuery,
+  canPromoteToAmbassador,
   canReapply,
   canReplyUnderQuery,
   canReviewApplication,
@@ -188,6 +190,44 @@ describe('canReviewApplication', () => {
   it('refuses non-admins and unapproved admins', () => {
     for (const who of [member, ambassador, null, actor('admin', { status: 'pending' })]) {
       assert.equal(canReviewApplication(who, applicant('member')), false);
+    }
+  });
+});
+
+describe('canPromoteToAmbassador and canDemoteToMember', () => {
+  const target = (role: UserRole, status: UserStatus = 'approved') => ({
+    id: `target-${role}`,
+    role,
+    status,
+  });
+
+  it('lets an approved admin promote an approved member and demote an approved ambassador', () => {
+    assert.equal(canPromoteToAmbassador(admin, target('member')), true);
+    assert.equal(canDemoteToMember(admin, target('ambassador')), true);
+  });
+
+  it('only goes one way each: member up, ambassador down', () => {
+    assert.equal(canPromoteToAmbassador(admin, target('ambassador')), false);
+    assert.equal(canDemoteToMember(admin, target('member')), false);
+  });
+
+  it('never touches an admin, the acting admin themself, or an unapproved account', () => {
+    for (const check of [canPromoteToAmbassador, canDemoteToMember]) {
+      assert.equal(check(admin, target('admin')), false);
+      // The id alone decides "themself", whatever the role on record says.
+      assert.equal(check(admin, { ...target('member'), id: admin.id }), false);
+      assert.equal(check(admin, { ...target('ambassador'), id: admin.id }), false);
+      for (const status of NOT_APPROVED) {
+        assert.equal(check(admin, target('member', status)), false, status);
+        assert.equal(check(admin, target('ambassador', status)), false, status);
+      }
+    }
+  });
+
+  it('refuses non-admins and unapproved admins', () => {
+    for (const who of [member, ambassador, null, actor('admin', { status: 'pending' })]) {
+      assert.equal(canPromoteToAmbassador(who, target('member')), false);
+      assert.equal(canDemoteToMember(who, target('ambassador')), false);
     }
   });
 });

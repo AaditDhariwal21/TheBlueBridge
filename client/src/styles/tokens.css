@@ -88,8 +88,8 @@
   --color-category-blue: var(--palette-blue-400);
   --color-category-orange: var(--palette-orange-400);
   --color-category-black: var(--palette-black);
-  /* Each category's light tint (chips, thumbnail backgrounds) and dark ink (thumbnail line
-     art). Opaque, so they read the same on paper and white. */
+  /* Each category's light tint (chip backgrounds). Opaque, so it reads the same on paper and
+     white. */
   --color-category-pink-tint: color-mix(in srgb, var(--palette-pink-400) 20%, var(--palette-white));
   --color-category-green-tint: color-mix(
     in srgb,
@@ -103,11 +103,6 @@
     var(--palette-white)
   );
   --color-category-black-tint: color-mix(in srgb, var(--palette-black) 9%, var(--palette-white));
-  --color-category-pink-ink: var(--palette-pink-600);
-  --color-category-green-ink: var(--palette-green-700);
-  --color-category-blue-ink: var(--palette-blue-600);
-  --color-category-orange-ink: var(--palette-orange-700);
-  --color-category-black-ink: var(--palette-black);
   --color-transparent: transparent;
   --color-current: currentColor;
 

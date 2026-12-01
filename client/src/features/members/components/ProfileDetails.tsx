@@ -11,7 +11,7 @@ const LINK =
 
 /**
  * A profile's details as a definition list: contact, application answers (where she lives,
- * Jodhpur connection, education and work, journey), categories, joined.
+ * Jodhpur connection, education and work, career status), categories, joined.
  */
 export function ProfileDetails({
   profile,

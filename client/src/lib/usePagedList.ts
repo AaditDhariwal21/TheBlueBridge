@@ -34,6 +34,8 @@ export interface PagedList<T, M = undefined> {
   meta: M | null;
   loadMore: () => void;
   retry: () => void;
+  /** Loads the list again in place (as many items as are shown), e.g. after an action. */
+  reload: () => void;
   /** Changes loaded items in place, e.g. after an action on one of them. */
   update: (change: (items: T[]) => T[]) => void;
 }
@@ -104,10 +106,14 @@ export function usePagedList<T, M = undefined>(
     });
   }, [key, pageSize, fetchRef]);
 
+  const reload = useCallback(() => {
+    void load(key, refresh);
+  }, [key, refresh]);
+
   const retry = useCallback(() => {
     if (getSnapshot(key).failed === 'more') loadMore();
-    else void load(key, refresh);
-  }, [key, refresh, loadMore]);
+    else reload();
+  }, [key, reload, loadMore]);
 
   const update = useCallback(
     (change: (items: T[]) => T[]) => {
@@ -127,6 +133,7 @@ export function usePagedList<T, M = undefined>(
       meta: shown?.meta ?? null,
       loadMore,
       retry,
+      reload,
       update,
     };
   }
@@ -139,6 +146,7 @@ export function usePagedList<T, M = undefined>(
     meta: current.meta,
     loadMore,
     retry,
+    reload,
     update,
   };
 }

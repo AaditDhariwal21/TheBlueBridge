@@ -45,8 +45,8 @@ simplest correct option; no speculative features, no dead code.
   to wrap it in `RequireAuth`. Show or hide controls with `features/auth/permissions.ts`, the
   client mirror of the server's policies (keep them in step). The API is what enforces them.
 - Categories are called "categories" everywhere (never "areas"). Each has a `color` from the
-  API, rendered as `CategoryDot` beside its name (and, in the Blogs area, as the tint and ink
-  of chips and thumbnails). Colours map to tokens in `lib/categoryColor.ts`; never hard-code a
+  API, rendered as `CategoryDot` beside its name (and, in the Blogs area, as the tint of
+  chips). Blogs have no imagery: no photos and no generated stand-ins. Colours map to tokens in `lib/categoryColor.ts`; never hard-code a
   category's colour.
 - Heavy, rarely used code (the editor, supabase-js) is loaded on demand with dynamic
   `import()`, so the first page stays small. Check the build output's `index-*.js` size.

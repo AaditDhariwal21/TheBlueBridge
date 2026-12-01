@@ -142,8 +142,8 @@ export function findMemberForAdmin(db: Db, userId: string) {
 }
 
 /**
- * The applicant, locked until the transaction ends, so two admins approving at once are
- * serialised and the second sees the first's result.
+ * The user, locked until the transaction ends, so two admins approving (or changing the role
+ * of) the same person at once are serialised and the second sees the first's result.
  */
 export function lockApplicant(trx: Db, userId: string) {
   return trx
@@ -179,5 +179,61 @@ export function countPendingByRole(db: Db) {
     .select(['role', sql<number>`count(*)::int`.as('count')])
     .where('status', '=', 'pending')
     .groupBy('role')
+    .execute();
+}
+
+/** A user's categories as { id, name }, alphabetical (user_categories primary key). */
+export function selectCategoriesOf(db: Db, userId: string) {
+  return db
+    .selectFrom('user_categories as uc')
+    .innerJoin('categories as c', 'c.cat_id', 'uc.cat_id')
+    .select(['c.cat_id as id', 'c.cat_name as name'])
+    .where('uc.user_id', '=', userId)
+    .orderBy('c.cat_name')
+    .execute();
+}
+
+/** The hours a week a user offers, as { code, label }; undefined when none are recorded. */
+export function selectWeeklyHoursOf(db: Db, userId: string) {
+  return db
+    .selectFrom('users as u')
+    .innerJoin('weekly_hours_options as wh', 'wh.weekly_hours_id', 'u.weekly_hours_id')
+    .select(['wh.code', 'wh.label'])
+    .where('u.user_id', '=', userId)
+    .executeTakeFirst();
+}
+
+/**
+ * Makes a member an ambassador with these categories and hours. The role goes first: the
+ * database accepts categories only for ambassadors (user_categories_rules), and hours only
+ * with the role (users_weekly_hours_ambassador_check).
+ */
+export async function makeAmbassador(
+  trx: Db,
+  userId: string,
+  values: { categoryIds: readonly string[]; weeklyHoursId: number },
+): Promise<void> {
+  await trx
+    .updateTable('users')
+    .set({ role: 'ambassador', weekly_hours_id: values.weeklyHoursId })
+    .where('user_id', '=', userId)
+    .execute();
+  await trx
+    .insertInto('user_categories')
+    .values(values.categoryIds.map((cat_id) => ({ user_id: userId, cat_id })))
+    .execute();
+}
+
+/**
+ * Makes an ambassador a member: her category links go first (the database refuses the role
+ * change while any remain: users_role_keeps_areas_valid), and her hours go with the role.
+ * Her blogs, comments and answers are not touched.
+ */
+export async function makeMember(trx: Db, userId: string): Promise<void> {
+  await trx.deleteFrom('user_categories').where('user_id', '=', userId).execute();
+  await trx
+    .updateTable('users')
+    .set({ role: 'member', weekly_hours_id: null })
+    .where('user_id', '=', userId)
     .execute();
 }

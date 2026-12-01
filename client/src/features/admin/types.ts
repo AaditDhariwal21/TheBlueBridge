@@ -21,7 +21,7 @@ export interface AdminMember {
     /** The latest decision's note, as she sees it ("Message from the Blue Bridge team"). */
     reviewNote: string | null;
   };
-  /** Every logged decision about her, newest first, with the admin and the note. */
+  /** Every logged decision and role change about her, newest first, with the admin and the note. */
   history: AdminActionEntry[];
   referredBy: { id: string; name: string; role: Role } | null;
   /** The people who joined with their code: the first page and the total. */
@@ -41,6 +41,8 @@ export type AdminAction =
   | 'ambassador_approved'
   | 'member_rejected'
   | 'ambassador_rejected'
+  | 'member_promoted'
+  | 'ambassador_demoted'
   | 'query_blog_created'
   | 'query_blog_deleted';
 
@@ -51,5 +53,22 @@ export interface AdminActionEntry {
   target: { type: 'user' | 'blog'; id: string; label: string };
   /** The note or reason the admin gave, if any. */
   reason: string | null;
+  /** Role changes: the roles, the categories given or removed, and the hours. Else null. */
+  details: RoleChangeDetails | null;
   createdAt: string;
+}
+
+/** What a promotion or demotion changed, as named at the time. */
+export interface RoleChangeDetails {
+  fromRole: Role;
+  toRole: Role;
+  categories: { id: string; name: string }[];
+  weeklyHours: { code: string; label: string } | null;
+}
+
+/** POST /api/admin/members/:id/promote */
+export interface PromoteInput {
+  categoryIds: string[];
+  weeklyHours: string;
+  note: string | null;
 }

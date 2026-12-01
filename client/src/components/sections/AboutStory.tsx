@@ -5,8 +5,11 @@ import { Reveal } from '../ui/Reveal';
 
 const TITLE = 'Why the Blue Bridge';
 
+/* Justified text never splits a word, a hyphenated one included: "women\u2011centric" uses a
+   non-breaking hyphen (U+2011), so it wraps as one word. */
+
 const STORY = [
-  'Jodhpur has produced an accomplished community of talented women whose careers and lives now span across Jodhpur, India and the rest of the world. Yet the professional ecosystem remains fragmented. There is no single, trusted, women-centric global ecosystem that brings them together.',
+  'Jodhpur has produced an accomplished community of talented women whose careers and lives now span across Jodhpur, India and the rest of the world. Yet the professional ecosystem remains fragmented. There is no single, trusted, women\u2011centric global ecosystem that brings them together.',
   'Existing organizations serve local needs, but there is no cohesive ecosystem that connects this powerful community across geographies and generations.',
   'And that matters. Because when these exceptional women know each other, share what they know, and are willing to help one another, individual strengths become collective power. Experiences can become guidance. Connections can become opportunities. Introductions can open doors. And one woman’s success can create a path for another.',
 ] as const;
@@ -42,7 +45,7 @@ export function AboutStory() {
               <Reveal
                 key={paragraph.slice(0, 24)}
                 delay={i * 80}
-                className="relative pl-8 sm:pl-12"
+                className="@container relative pl-8 sm:pl-12"
               >
                 <span
                   aria-hidden="true"
@@ -51,7 +54,12 @@ export function AboutStory() {
                     i === STORY.length - 1 ? 'bg-accent-2-soft' : 'bg-accent-soft',
                   )}
                 />
-                <p className={i === 0 ? 'text-body-lg text-text' : 'text-lg text-text-muted'}>
+                <p
+                  className={cn(
+                    'text-justified',
+                    i === 0 ? 'text-body-lg text-text' : 'text-lg text-text-muted',
+                  )}
+                >
                   {paragraph}
                 </p>
               </Reveal>

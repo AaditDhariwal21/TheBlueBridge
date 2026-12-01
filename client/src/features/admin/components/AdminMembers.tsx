@@ -58,14 +58,22 @@ export function AdminMembers() {
     setRole(null);
   };
 
-  /** Keeps the list in step with a decision: out of a status filter it no longer matches. */
-  const handleReviewed = (updated: AdminMember) => {
-    const { id, status: decided } = updated.member;
+  /**
+   * Keeps the list in step with a decision or role change: out of a status or role filter it no
+   * longer matches. A new role also moves them to another group, with new counts, so the list
+   * is then loaded again in place.
+   */
+  const handleChanged = (updated: AdminMember) => {
+    const { id, status: newStatus, role: newRole } = updated.member;
+    const roleChanged = list.items.some((item) => item.id === id && item.role !== newRole);
     list.update((items) =>
-      status !== null && status !== decided
+      (status !== null && status !== newStatus) || (role !== null && role !== newRole)
         ? items.filter((item) => item.id !== id)
-        : items.map((item) => (item.id === id ? { ...item, status: decided } : item)),
+        : items.map((item) =>
+            item.id === id ? { ...item, status: newStatus, role: newRole } : item,
+          ),
     );
+    if (roleChanged) list.reload();
   };
 
   return (
@@ -124,7 +132,7 @@ export function AdminMembers() {
         onClose={() => {
           setOpen(null);
         }}
-        onReviewed={handleReviewed}
+        onChanged={handleChanged}
       />
     </section>
   );

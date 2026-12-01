@@ -74,7 +74,7 @@ export function Pillars() {
             <li key={pillar.title} className="bg-surface">
               <Reveal
                 delay={i * 90}
-                className="flex h-full min-h-56 flex-col gap-4 px-gutter py-8 sm:min-h-64 sm:p-8 lg:p-12"
+                className="@container flex h-full min-h-56 flex-col gap-4 px-gutter py-8 sm:min-h-64 sm:p-8 lg:p-12"
               >
                 <svg
                   aria-hidden="true"

@@ -4,9 +4,17 @@ import type { Db } from '../../db/schema.ts';
 import { parseInput } from '../../lib/validation.ts';
 import { viewerOf } from '../../middleware/authenticate.ts';
 import { listReferralsQuery } from '../referrals/referrals.schemas.ts';
-import { adminMembersQuery, approveBody, directoryQuery, rejectBody } from './members.schemas.ts';
+import {
+  adminMembersQuery,
+  approveBody,
+  demoteBody,
+  directoryQuery,
+  promoteBody,
+  rejectBody,
+} from './members.schemas.ts';
 import {
   approveMember,
+  demoteAmbassador,
   getMemberForAdmin,
   getMemberProfile,
   getPendingCounts,
@@ -14,6 +22,7 @@ import {
   listDirectory,
   listMemberReferrals,
   listMembersForAdmin,
+  promoteMember,
   rejectMember,
 } from './members.service.ts';
 
@@ -83,5 +92,21 @@ export function rejectMemberHandler({ db }: Deps): ByUser {
   return async (req, res) => {
     const note = parseInput(rejectBody, req.body);
     res.json(await rejectMember(db, viewerOf(req), req.params.userId, note));
+  };
+}
+
+/** Body `{ categoryIds, weeklyHours, note? }`: member to ambassador, with the updated record. */
+export function promoteMemberHandler({ db }: Deps): ByUser {
+  return async (req, res) => {
+    const input = parseInput(promoteBody, req.body);
+    res.json(await promoteMember(db, viewerOf(req), req.params.userId, input));
+  };
+}
+
+/** Body `{ note? }`: ambassador to member, with the updated record. */
+export function demoteMemberHandler({ db }: Deps): ByUser {
+  return async (req, res) => {
+    const note = parseInput(demoteBody, req.body);
+    res.json(await demoteAmbassador(db, viewerOf(req), req.params.userId, note));
   };
 }

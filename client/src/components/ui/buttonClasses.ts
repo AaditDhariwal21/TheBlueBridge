@@ -24,6 +24,8 @@ const VARIANTS = {
 } as const;
 
 const SIZES = {
+  /** A secondary action beside content, e.g. an admin's role change in a member panel. */
+  sm: 'min-h-10 px-4 py-2',
   md: 'min-h-11 px-6 py-2.5',
   lg: 'min-h-12 px-8 py-3',
 } as const;

@@ -244,7 +244,7 @@ export function validateStep(step: StepId, draft: ApplicationDraft): DraftErrors
         errors.linkedinUrl = 'Enter a LinkedIn profile link, like linkedin.com/in/your-name.';
       break;
     case 'journey':
-      if (!draft.journeyStage) errors.journeyStage = 'Choose where you are in your journey.';
+      if (!draft.journeyStage) errors.journeyStage = 'Choose your career status.';
       else if (draft.journeyStage === OTHER_OPTION)
         text(errors, 'journeyStageOther', draft.journeyStageOther, L.otherMax, other);
       if (draft.joinReasons.length === 0) errors.joinReasons = 'Choose at least one reason.';

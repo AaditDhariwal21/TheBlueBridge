@@ -97,15 +97,24 @@
   }
 }
 
-/* Justified prose that stays even on narrow screens: spacing goes between words, long words
-   hyphenate (needs a `lang`; index.html sets lang="en"). Plain wrapping: `pretty` pushes words
-   down to balance the last line, which leaves loose justified lines above it. */
+/* Justified body prose. Spacing goes between words only: no word is ever split, so no
+   hyphenation (soft hyphens included) and no breaking inside words. Plain wrapping: `pretty`
+   pushes words down to balance the last line, which leaves loose justified lines above it.
+   In a narrow column (a phone, a card in a two-column row) only a few words fit a line and
+   justified lines gape, so the text is justified only when its column is at least 28rem wide:
+   put `@container` on the element that sets the column's width. Without one it stays
+   left-aligned. */
 @utility text-justified {
   text-wrap: wrap;
-  text-align: justify;
-  text-justify: inter-word;
-  hyphens: auto;
-  -webkit-hyphens: auto;
+  text-align: start;
+  hyphens: none;
+  -webkit-hyphens: none;
+  overflow-wrap: normal;
+  word-break: normal;
+  @container (width >= 28rem) {
+    text-align: justify;
+    text-justify: inter-word;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

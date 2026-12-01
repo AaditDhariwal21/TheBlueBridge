@@ -9,7 +9,7 @@ import { cn } from '../../../lib/cn';
 import { usePagedList } from '../../../lib/usePagedList';
 import { RelativeTime } from '../../blogs/components/shared/RelativeTime';
 import { ADMIN_PAGE_SIZE, fetchActivity } from '../api';
-import { ACTION_LABELS } from '../paths';
+import { ACTION_LABELS, describeRoleChange } from '../paths';
 import type { AdminAction, AdminActionEntry } from '../types';
 
 const ACTIONS = Object.keys(ACTION_LABELS) as AdminAction[];
@@ -37,7 +37,7 @@ export function AdminActivityLog() {
             Activity log
           </h2>
           <p className="mt-1 text-sm text-text-muted">
-            Approvals and Query Blog changes. Entries can’t be edited or removed.
+            Approvals, role changes and Query Blog changes. Entries can’t be edited or removed.
           </p>
         </div>
         <SelectMenu
@@ -110,6 +110,9 @@ function LogEntry({ entry }: { entry: AdminActionEntry }) {
           <span className="font-medium">{entry.admin.name}</span> {ACTION_LABELS[entry.action].verb}{' '}
           <span className="font-medium">{target}</span>
         </p>
+        {entry.details && (
+          <p className="mt-1 text-sm text-text-muted">{describeRoleChange(entry.details)}</p>
+        )}
         {entry.reason && (
           <p className="mt-1 text-sm wrap-break-word text-text-muted">Reason: {entry.reason}</p>
         )}

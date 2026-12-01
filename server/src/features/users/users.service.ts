@@ -2,6 +2,7 @@ import type { Db, UserRole, UserStatus } from '../../db/schema.ts';
 import { AppError, validationError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
 import { canReapply, type ScopedActor } from '../../policies/permissions.ts';
+import { getLatestRoleChangeNote, type RoleChangeNoteDto } from '../adminLog/adminLog.service.ts';
 import { allCategoriesExist, type Category } from '../categories/categories.service.ts';
 import {
   resolveAnswers,
@@ -67,6 +68,11 @@ export interface MeDto extends ApplicationDetailsDto {
   referralCode: string | null;
   /** The team's note on the latest review (approval or rejection); null once reapplied. */
   reviewNote: string | null;
+  /**
+   * The note of her latest role change (promotion or demotion) and its date, read from the
+   * admin log; null when there was none or it came without a note. Nothing else of the log.
+   */
+  roleChangeNote: RoleChangeNoteDto | null;
   createdAt: string;
 }
 
@@ -76,9 +82,10 @@ export function getPrincipal(db: Db, id: string) {
 }
 
 export async function getMe(db: Db, viewer: Viewer): Promise<MeDto> {
-  const [profile, details] = await Promise.all([
+  const [profile, details, roleChangeNote] = await Promise.all([
     findProfile(db, viewer.id),
     getApplicationDetails(db, viewer.id),
+    getLatestRoleChangeNote(db, viewer.id),
   ]);
   if (!profile || !details) throw new AppError('NOT_FOUND', 'Profile not found.');
   return {
@@ -93,6 +100,7 @@ export async function getMe(db: Db, viewer: Viewer): Promise<MeDto> {
     categories: profile.categories,
     referralCode: profile.referral_code,
     reviewNote: profile.review_note,
+    roleChangeNote,
     createdAt: profile.created_at.toISOString(),
     ...details,
   };

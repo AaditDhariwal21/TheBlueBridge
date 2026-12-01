@@ -367,7 +367,7 @@ function JourneyStep({ draft, errors, update, options }: StepFieldsProps) {
         <>
           <ChoiceGroup
             name="journeyStage"
-            legend="Where are you in your journey today?"
+            legend="What is your career status today?"
             options={choices.journeyStages}
             value={draft.journeyStage}
             error={errors.journeyStage}

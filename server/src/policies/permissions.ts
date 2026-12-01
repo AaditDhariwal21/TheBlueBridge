@@ -11,11 +11,13 @@ import type { UserRole, UserStatus } from '../db/schema.ts';
  *               their own categories (1 to 3). Inside a Query Blog only: an
  *               ambassador never removes a whole Query Blog.
  * - admin:      ambassador powers in every category; the only role that starts
- *               and removes Query Blogs (one per category), approves applications
- *               and uses the admin panel.
+ *               and removes Query Blogs (one per category), approves applications,
+ *               promotes members to ambassador and back, and uses the admin panel.
  * - The author of a query, of any role, may reply under their own query.
- * - A rejected applicant may reapply (back to pending). Role and categories never change
- *   on an approved account: there is no rule that allows it.
+ * - A rejected applicant may reapply (back to pending).
+ * - On an approved account the role changes only between member and ambassador, by another
+ *   admin (canPromoteToAmbassador, canDemoteToMember). Nobody becomes or stops being an admin
+ *   through the API, and no admin changes their own role.
  */
 
 export interface Actor {
@@ -94,9 +96,31 @@ export function canReviewApplication(
   return canUseAdminPanel(actor) && applicant.status === 'pending' && applicant.role !== 'admin';
 }
 
+/** A user whose role an admin may change: id, role and status are what count. */
+type RoleChangeTarget = Pick<Actor, 'id' | 'role' | 'status'>;
+
+/** Promote an approved member to ambassador: another approved admin only. */
+export function canPromoteToAmbassador(actor: Actor | null, target: RoleChangeTarget): boolean {
+  return canChangeRole(actor, target) && target.role === 'member';
+}
+
+/** Demote an approved ambassador to member: another approved admin only. */
+export function canDemoteToMember(actor: Actor | null, target: RoleChangeTarget): boolean {
+  return canChangeRole(actor, target) && target.role === 'ambassador';
+}
+
 /** Send a new application after a rejection. Admins are never applicants. */
 export function canReapply(actor: Actor | null): boolean {
   return actor?.status === 'rejected' && actor.role !== 'admin';
+}
+
+function canChangeRole(actor: Actor | null, target: RoleChangeTarget): boolean {
+  return (
+    actor !== null &&
+    canUseAdminPanel(actor) &&
+    actor.id !== target.id &&
+    target.status === 'approved'
+  );
 }
 
 /** Admins everywhere; ambassadors where any of the categories is one of their own. */

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { authStorage } from './authStorage';
+
 /**
  * The browser's Supabase client, used only for Auth (sign-in, session refresh,
  * sign-out). All data goes through our API. The publishable key is public by
@@ -21,7 +23,13 @@ export function getSupabase(): Promise<SupabaseClient> | null {
   if (!url || !publishableKey) return null;
   client ??= import('@supabase/supabase-js').then(({ createClient }) =>
     createClient(url, publishableKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+        // localStorage or sessionStorage, as chosen with "Remember me" (same default key).
+        storage: authStorage,
+      },
     }),
   );
   return client;

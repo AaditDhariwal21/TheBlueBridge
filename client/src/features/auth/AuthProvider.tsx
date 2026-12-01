@@ -10,8 +10,9 @@ import {
   type AuthState,
   type SignInResult,
 } from './authContext';
+import { chooseSessionStorage, forgetStoredSessions, hasStoredSession } from './authStorage';
 import { authConfigured, getSupabase } from './supabase';
-import { getAccessToken } from './session';
+import { getAccessToken, getCurrentSession } from './session';
 import type { Me } from './types';
 
 /**
@@ -52,8 +53,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (unmounted) return;
       // Only record the change here: supabase-js advises against awaiting its own
       // calls inside this callback.
-      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-        setUserId(session?.user.id ?? null);
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        // Signed out here, in another tab, or because the session ran out: leave no copy of it
+        // in either storage, and forget the "Remember me" choice (authStorage.ts).
+        if (event === 'SIGNED_OUT') forgetStoredSessions();
+        // Another tab's sign-in or refresh is broadcast here too; a tab that holds no session
+        // of its own (one that isn't remembered stays in its tab) stays signed out.
+        setUserId(session && hasStoredSession() ? session.user.id : null);
       });
       unsubscribe = () => {
         data.subscription.unsubscribe();
@@ -104,9 +110,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const stale = new AbortController(); // aborted when the user changes or on unmount
 
     void (async () => {
-      // No session any more (signed out meanwhile): the auth listener handles it.
-      const token = await getAccessToken().catch(() => null);
-      if (token === null) return;
+      // Follow the session this tab actually holds (it may differ from a broadcast one, or be
+      // gone already): signed out, or that user, rather than waiting on a profile forever.
+      const session = await getCurrentSession().catch(() => null);
+      if (session?.user.id !== userId) {
+        setUserId(session?.user.id ?? null);
+        return;
+      }
+      const token = session.access_token;
       try {
         const me = await retryTransient(
           () => fetchMe(token),
@@ -155,17 +166,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [refreshKey, userId, greet]);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<SignInResult> => {
-    const supabase = await getSupabase();
-    if (!supabase) return { ok: false, reason: 'unavailable' };
-    setNotice(undefined);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (!error) {
-      announce.current = 'signedIn';
-      return { ok: true };
-    }
-    return { ok: false, reason: error.code === 'invalid_credentials' ? 'invalid' : 'unavailable' };
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string, remember: boolean): Promise<SignInResult> => {
+      const supabase = await getSupabase();
+      if (!supabase) return { ok: false, reason: 'unavailable' };
+      setNotice(undefined);
+      // Before signing in, so supabase-js saves the new session in the chosen storage.
+      const restoreChoice = chooseSessionStorage(remember);
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (!error) {
+        announce.current = 'signedIn';
+        return { ok: true };
+      }
+      restoreChoice();
+      return {
+        ok: false,
+        reason: error.code === 'invalid_credentials' ? 'invalid' : 'unavailable',
+      };
+    },
+    [],
+  );
 
   const signOut = useCallback(async () => {
     const result = await (await getSupabase())?.auth.signOut();

@@ -2,15 +2,21 @@ import { z } from 'zod';
 
 import type { Db, UserRole, UserStatus } from '../../db/schema.ts';
 import { paginate, type Cursor } from '../../lib/cursor.ts';
-import { AppError } from '../../lib/errors.ts';
+import { AppError, validationError, type FieldErrors } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
-import { canReviewApplication, canUseAdminPanel } from '../../policies/permissions.ts';
+import {
+  canDemoteToMember,
+  canPromoteToAmbassador,
+  canReviewApplication,
+  canUseAdminPanel,
+} from '../../policies/permissions.ts';
 import {
   listUserHistory,
   logAdminAction,
   type AdminActionDto,
 } from '../adminLog/adminLog.service.ts';
-import type { Category } from '../categories/categories.service.ts';
+import { listCategories, type Category } from '../categories/categories.service.ts';
+import { findWeeklyHours } from '../profileOptions/profileOptions.service.ts';
 import { listReferrals, type ReferralsDto } from '../referrals/referrals.service.ts';
 import { getApplicationDetails, type ApplicationDetailsDto } from '../users/users.service.ts';
 import {
@@ -19,11 +25,15 @@ import {
   findApprovedProfile,
   findMemberForAdmin,
   lockApplicant,
+  makeAmbassador,
+  makeMember,
   markReviewed,
+  selectCategoriesOf,
   selectMembers,
+  selectWeeklyHoursOf,
   type MemberFilter,
 } from './members.repository.ts';
-import { directoryCursor, type DirectoryCursor } from './members.schemas.ts';
+import { directoryCursor, type DirectoryCursor, type PromoteInput } from './members.schemas.ts';
 
 /* ------------------------------------------------------------------ serializer */
 
@@ -314,6 +324,118 @@ const REVIEW_ACTIONS = {
   approved: ['member_approved', 'ambassador_approved'],
   rejected: ['member_rejected', 'ambassador_rejected'],
 } as const;
+
+/**
+ * Promotes an approved member to ambassador, with the categories she will look after (1 to 3)
+ * and the hours a week she offers, agreed with her beforehand. The optional note is shown on
+ * her account and kept in the log. The role, categories, hours and log entry are one
+ * transaction, with her row locked first and her role checked again under the lock, so a
+ * double submit or two admins at once cannot promote twice: the second gets CONFLICT.
+ */
+export async function promoteMember(
+  db: Db,
+  viewer: Viewer,
+  id: string,
+  input: PromoteInput,
+): Promise<AdminMemberDto> {
+  if (!canUseAdminPanel(viewer)) throw new AppError('FORBIDDEN', 'Only admins can change roles.');
+  if (!userId.safeParse(id).success) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
+
+  const [categories, hours] = await Promise.all([
+    listCategories(db),
+    findWeeklyHours(db, input.weeklyHours),
+  ]);
+  const chosen = categories.filter((category) => input.categoryIds.includes(category.id));
+  const fields: FieldErrors = {};
+  if (chosen.length !== input.categoryIds.length) {
+    fields.categoryIds = 'Choose categories from the list.';
+  }
+  if (!hours) fields.weeklyHours = 'Choose from the list.';
+  if (!hours || Object.keys(fields).length > 0) throw validationError(fields);
+
+  await db.transaction().execute(async (trx) => {
+    const target = await lockApplicant(trx, id);
+    if (!target) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
+    if (!canPromoteToAmbassador(viewer, { id: target.user_id, ...target })) {
+      throw roleChangeRefusal(viewer, target, 'member');
+    }
+    await makeAmbassador(trx, id, {
+      categoryIds: chosen.map((category) => category.id),
+      weeklyHoursId: hours.id,
+    });
+    await logAdminAction(trx, {
+      adminId: viewer.id,
+      action: 'member_promoted',
+      targetId: id,
+      targetLabel: target.name,
+      reason: input.note,
+      details: {
+        fromRole: 'member',
+        toRole: 'ambassador',
+        categories: chosen.map((category) => ({ id: category.id, name: category.name })),
+        weeklyHours: { code: hours.code, label: hours.label },
+      },
+    });
+  });
+  return getMemberForAdmin(db, id);
+}
+
+/**
+ * Demotes an approved ambassador to member: her category links are deleted and her hours
+ * cleared, so she is a plain member; her blogs, comments and answers stay. The log entry keeps
+ * what she had. One transaction, locked and re-checked like promoteMember.
+ */
+export async function demoteAmbassador(
+  db: Db,
+  viewer: Viewer,
+  id: string,
+  note: string | null,
+): Promise<AdminMemberDto> {
+  if (!canUseAdminPanel(viewer)) throw new AppError('FORBIDDEN', 'Only admins can change roles.');
+  if (!userId.safeParse(id).success) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
+
+  await db.transaction().execute(async (trx) => {
+    const target = await lockApplicant(trx, id);
+    if (!target) throw new AppError('NOT_FOUND', 'This member doesn’t exist.');
+    if (!canDemoteToMember(viewer, { id: target.user_id, ...target })) {
+      throw roleChangeRefusal(viewer, target, 'ambassador');
+    }
+    const categories = await selectCategoriesOf(trx, id);
+    const hours = await selectWeeklyHoursOf(trx, id);
+    await makeMember(trx, id);
+    await logAdminAction(trx, {
+      adminId: viewer.id,
+      action: 'ambassador_demoted',
+      targetId: id,
+      targetLabel: target.name,
+      reason: note,
+      details: { fromRole: 'ambassador', toRole: 'member', categories, weeklyHours: hours ?? null },
+    });
+  });
+  return getMemberForAdmin(db, id);
+}
+
+/** Why a role change was refused, for a target read under the lock. */
+function roleChangeRefusal(
+  viewer: Viewer,
+  target: { user_id: string; role: UserRole; status: UserStatus },
+  expected: 'member' | 'ambassador',
+): AppError {
+  if (target.user_id === viewer.id) {
+    return new AppError('FORBIDDEN', 'You can’t change your own role.');
+  }
+  if (target.role === 'admin') {
+    return new AppError('FORBIDDEN', 'An admin’s role can’t be changed here.');
+  }
+  if (target.status !== 'approved') {
+    return new AppError('CONFLICT', 'Only approved accounts can be promoted or demoted.');
+  }
+  const was = expected === 'member' ? 'a member' : 'an ambassador';
+  return new AppError(
+    'CONFLICT',
+    `They aren’t ${was} any more: their role may have just been changed. Reload to see it.`,
+  );
+}
 
 /** For the admin overview: how many applications wait, by the role applied for. */
 export async function getPendingCounts(

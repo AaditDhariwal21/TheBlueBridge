@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { REVIEW_NOTE_MAX } from '../../../../shared/limits.ts';
+import { PROFILE_LIMITS, REVIEW_NOTE_MAX } from '../../../../shared/limits.ts';
 import { USER_ROLES } from '../../db/schema.ts';
 import { cursorCodec } from '../../lib/cursor.ts';
 import { normalizeSingleLine } from '../../lib/text.ts';
@@ -85,3 +85,31 @@ export const rejectBody = z
     note: singleLineText(1, REVIEW_NOTE_MAX, 'Write a message to the applicant.'),
   })
   .transform((body) => body.note);
+
+const { ambassadorCategoriesMin: CATEGORIES_MIN, ambassadorCategoriesMax: CATEGORIES_MAX } =
+  PROFILE_LIMITS;
+const categoriesMessage = `Choose ${CATEGORIES_MIN} to ${CATEGORIES_MAX} categories.`;
+
+/**
+ * POST /admin/members/:id/promote: `{ categoryIds, weeklyHours, note? }`. The same categories
+ * (1 to 3) and weekly-hours options as an ambassador's application; the service checks both
+ * against the database. The optional note is shown to the member and kept in the admin log.
+ */
+export const promoteBody = z.strictObject({
+  categoryIds: z
+    .array(z.uuid({ error: 'Choose categories from the list.' }), { error: categoriesMessage })
+    .min(CATEGORIES_MIN, { error: categoriesMessage })
+    .max(CATEGORIES_MAX, { error: categoriesMessage })
+    .refine((ids) => new Set(ids).size === ids.length, { error: 'Choose each category once.' }),
+  weeklyHours: z
+    .string({ error: 'Choose how many hours a week they can offer.' })
+    .regex(/^[a-z0-9_]{1,40}$/, { error: 'Choose from the list.' }),
+  note: optionalSingleLineText(REVIEW_NOTE_MAX),
+});
+export type PromoteInput = z.output<typeof promoteBody>;
+
+/** POST /admin/members/:id/demote: `{ note? }`. The body may be left out entirely. */
+export const demoteBody = z
+  .strictObject({ note: optionalSingleLineText(REVIEW_NOTE_MAX) })
+  .optional()
+  .transform((body) => body?.note ?? null);

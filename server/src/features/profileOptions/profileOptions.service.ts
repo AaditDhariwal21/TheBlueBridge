@@ -71,3 +71,14 @@ export async function resolveAnswers(db: Db, answers: OptionAnswers): Promise<Re
     weeklyHoursId: hours?.id ?? null,
   };
 }
+
+/**
+ * An active weekly-hours option by code, with its id (to store) and label (for the admin log);
+ * undefined for an unknown or retired code. Used when an admin promotes a member.
+ */
+export async function findWeeklyHours(
+  db: Db,
+  code: string,
+): Promise<(OptionDto & { id: number }) | undefined> {
+  return selectWeeklyHoursId(db, code);
+}

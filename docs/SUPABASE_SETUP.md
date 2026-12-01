@@ -150,7 +150,17 @@ which are the default for projects created since October 2025.
 
 Tokens last 1 hour by default and are refreshed automatically by supabase-js. A token
 can't be "un-issued" before it expires, but that doesn't matter much here: the API reads
-the user's status from the database on every request, so suspensions apply immediately.
+the user's status and role from the database on every request, so suspensions and role
+changes apply immediately.
+
+**Session lifetime.** Sign-in has a **Remember me** box. Ticked, the session is kept in
+localStorage and survives closing the browser; unticked, it is kept in sessionStorage and ends
+with the browser session (and isn't shared with new tabs). Supabase itself never ends a
+session unless told to. To cap remembered sessions, go to **Authentication → Sessions**
+([link](https://supabase.com/dashboard/project/_/auth/sessions)) and set **Time-box user
+sessions** to `720` hours (30 days) and **Inactivity timeout** to `168` hours (7 days): a
+member then signs in again after 30 days, or after a week without visiting. Both are Pro-plan
+settings; on the Free plan a remembered session lasts until the member signs out.
 
 ---
 

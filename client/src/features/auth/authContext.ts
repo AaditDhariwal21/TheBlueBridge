@@ -17,7 +17,11 @@ export type SignInResult = { ok: true } | { ok: false; reason: 'invalid' | 'unav
 
 export interface AuthContextValue {
   state: AuthState;
-  signIn: (email: string, password: string) => Promise<SignInResult>;
+  /**
+   * `remember`: keep the session after the browser closes (localStorage); otherwise it ends
+   * with the browser session (sessionStorage). See authStorage.ts.
+   */
+  signIn: (email: string, password: string, remember: boolean) => Promise<SignInResult>;
   signOut: () => Promise<void>;
   /** Fetch the profile again (after an error), showing the loading state meanwhile. */
   reload: () => void;

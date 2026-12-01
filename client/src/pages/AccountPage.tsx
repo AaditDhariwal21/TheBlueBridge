@@ -142,6 +142,13 @@ export function AccountPage() {
           <Card accent="blue" className="flex flex-col gap-6 lg:sticky lg:top-24 lg:col-span-5">
             {me.referralCode && <ReferralCodeCard code={me.referralCode} />}
             {me.reviewNote && <TeamMessage note={me.reviewNote} />}
+            {me.roleChangeNote && (
+              <TeamMessage
+                title="Note from admin"
+                note={me.roleChangeNote.note}
+                date={me.roleChangeNote.createdAt}
+              />
+            )}
             <AccountSummary me={me} roleLabel="Role" />
             {canUseAdminPanel(me) ? (
               // Admins: the panel takes the primary slot; the other two share the row below.

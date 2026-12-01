@@ -25,7 +25,7 @@ function schooling(name: string | null, year: string | null): string | null {
 
 /**
  * The application answers as definition-list rows, in reading order: where she lives, her
- * Jodhpur connection, education and work, her journey, and (ambassadors) hours offered.
+ * Jodhpur connection, education and work, her career status, and (ambassadors) hours offered.
  * Unanswered questions are left out, so members who joined before the expanded
  * application simply show fewer rows.
  */
@@ -69,7 +69,7 @@ export function applicationRows(details: ApplicationDetails): DetailRow[] {
       : null,
     details.journeyStage
       ? [
-          'Journey',
+          'Career Status',
           details.journeyStage.code === OTHER_OPTION && details.journeyStageOther
             ? details.journeyStageOther
             : details.journeyStage.label,

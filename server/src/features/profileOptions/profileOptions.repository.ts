@@ -62,7 +62,7 @@ export function selectJourneyStageId(db: Db, code: string) {
 export function selectWeeklyHoursId(db: Db, code: string) {
   return db
     .selectFrom('weekly_hours_options')
-    .select('weekly_hours_id as id')
+    .select(['weekly_hours_id as id', 'code', 'label'])
     .where('code', '=', code)
     .where('active', '=', true)
     .executeTakeFirst();

@@ -28,6 +28,8 @@ export type AdminAction =
   | 'ambassador_approved'
   | 'member_rejected'
   | 'ambassador_rejected'
+  | 'member_promoted'
+  | 'ambassador_demoted'
   | 'query_blog_created'
   | 'query_blog_deleted';
 export const ADMIN_ACTIONS = [
@@ -35,10 +37,24 @@ export const ADMIN_ACTIONS = [
   'ambassador_approved',
   'member_rejected',
   'ambassador_rejected',
+  'member_promoted',
+  'ambassador_demoted',
   'query_blog_created',
   'query_blog_deleted',
 ] as const satisfies AdminAction[];
 export type AdminTargetType = 'user' | 'blog';
+
+/**
+ * What a role change altered, kept with its log entry (admin_action_logs.details, 0014): the
+ * categories given (promotion) or removed (demotion) and the hours offered, as they were named
+ * at the time.
+ */
+export interface RoleChangeDetails {
+  fromRole: UserRole;
+  toRole: UserRole;
+  categories: { id: string; name: string }[];
+  weeklyHours: { code: string; label: string } | null;
+}
 
 export interface CategoriesTable {
   cat_id: Generated<string>;
@@ -193,6 +209,8 @@ export interface AdminActionLogsTable {
   /** The target's name or title when the action happened. */
   target_label: InsertOnly<string>;
   reason: InsertOnly<string | null>;
+  /** Role changes only (0014); jsonb, written as a JSON string, read back parsed. */
+  details: ColumnType<RoleChangeDetails | null, string | null | undefined, never>;
   created_at: ColumnType<Date, Date | undefined, never>;
 }
 

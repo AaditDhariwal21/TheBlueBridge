@@ -39,6 +39,7 @@ describe('reversible migrations', { skip: skipWithoutDatabase }, () => {
     historyIndex: `to_regclass('public.admin_action_logs_target_idx') is not null`,
     connections: `to_regclass('public.user_jodhpur_connections') is not null`,
     journeyStage: `exists (select 1 from information_schema.columns where table_name = 'users' and column_name = 'journey_stage_id')`,
+    roleChangeDetails: `exists (select 1 from information_schema.columns where table_name = 'admin_action_logs' and column_name = 'details')`,
   };
 
   it('has a down script for each migration from 0007 on, and none without one', async () => {

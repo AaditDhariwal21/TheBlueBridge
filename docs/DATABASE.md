@@ -8,21 +8,22 @@ the result for Kysely.
 
 ## Migrations, in order
 
-| File                          | What it does                                                         |
-| ----------------------------- | -------------------------------------------------------------------- |
-| `0001_core_schema.sql`        | Types, tables and declarative constraints                            |
-| `0002_integrity_triggers.sql` | Cross-row rules (ambassador categories, one Query Blog per category) |
-| `0003_indexes.sql`            | Secondary indexes 1–11                                               |
-| `0004_lockdown.sql`           | RLS on, no grants for `anon`/`authenticated`                         |
-| `0005_category_colors.sql`    | `categories.color`                                                   |
-| `0006_blog_rich_content.sql`  | `blogs.content` (formatted bodies)                                   |
-| `0007_admin_action_logs.sql`  | The append-only admin action log, indexes 15–17                      |
-| `0008_member_directory.sql`   | `users.role_rank` and indexes 12–13 (directory, admin member list)   |
-| `0009_blog_search.sql`        | `blogs.search_vector` and index 14 (Feed full-text search)           |
-| `0010_admin_member_order.sql` | Index 18 (admin Community Directory order); drops index 13           |
-| `0011_soft_delete_purge.sql`  | Live-only comment indexes, indexes 19–21, the 30-day purge + pg_cron |
-| `0012_application_review.sql` | `users.review_note`, rejection actions in the log, index 22          |
-| `0013_profile_details.sql`    | Application option sets, answers on `users`, indexes 23–24, max 3    |
+| File                          | What it does                                                           |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `0001_core_schema.sql`        | Types, tables and declarative constraints                              |
+| `0002_integrity_triggers.sql` | Cross-row rules (ambassador categories, one Query Blog per category)   |
+| `0003_indexes.sql`            | Secondary indexes 1–11                                                 |
+| `0004_lockdown.sql`           | RLS on, no grants for `anon`/`authenticated`                           |
+| `0005_category_colors.sql`    | `categories.color`                                                     |
+| `0006_blog_rich_content.sql`  | `blogs.content` (formatted bodies)                                     |
+| `0007_admin_action_logs.sql`  | The append-only admin action log, indexes 15–17                        |
+| `0008_member_directory.sql`   | `users.role_rank` and indexes 12–13 (directory, admin member list)     |
+| `0009_blog_search.sql`        | `blogs.search_vector` and index 14 (Feed full-text search)             |
+| `0010_admin_member_order.sql` | Index 18 (admin Community Directory order); drops index 13             |
+| `0011_soft_delete_purge.sql`  | Live-only comment indexes, indexes 19–21, the 30-day purge + pg_cron   |
+| `0012_application_review.sql` | `users.review_note`, rejection actions in the log, index 22            |
+| `0013_profile_details.sql`    | Application option sets, answers on `users`, indexes 23–24, max 3      |
+| `0014_role_changes.sql`       | Role changes (promote, demote) in the log, `admin_action_logs.details` |
 
 To deploy 0007–0010: run `npm run db:migrate:prod -w server` (it applies 0007, 0008, 0009,
 0010 in that order), then deploy the server and the client. Each is additive: existing columns,
@@ -34,15 +35,18 @@ client. All three are additive for existing data (new columns are nullable, new 
 empty apart from the seeded option sets). 0011 also turns on `pg_cron` and schedules the purge
 when it runs in Supabase's `postgres` database (see "Soft delete and the 30-day purge").
 
+To deploy 0014: run `npm run db:migrate:prod -w server`, then deploy the server and the client.
+It only adds a nullable column and widens the log's checks; existing entries are unchanged.
+
 ### Rolling back
 
 Every migration from 0007 on has a down script in `server/src/db/migrations/down/`. Roll the
 code back first, then run the down scripts by hand in the Supabase SQL Editor, newest first:
-`0013_profile_details.down.sql` … `0007_admin_action_logs.down.sql`. Each drops what its
+`0014_role_changes.down.sql` … `0007_admin_action_logs.down.sql`. Each drops what its
 migration added and removes its row from `schema_migrations`, so `db:migrate` can apply it
 again. 0007's down script deletes the whole admin action log; 0013's deletes the application
-answers; 0012's keeps logged rejections (the log is append-only) by restoring the old checks as
-`NOT VALID`; 0011's unschedules the purge and refuses to run while scrubbed comment
+answers; 0012's and 0014's keep logged rejections and role changes (the log is append-only) by
+restoring the old checks as `NOT VALID` (0014's drops the `details` of role changes); 0011's unschedules the purge and refuses to run while scrubbed comment
 placeholders exist. `test/integration/migrations.test.ts` reverts them all on a database with
 data and re-applies them.
 
@@ -50,16 +54,17 @@ data and re-applies them.
 
 ### `admin_action_logs` (0007)
 
-| Column         | Type          | Notes                                                                                                                                                    |
-| -------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `log_id`       | `uuid` PK     |                                                                                                                                                          |
-| `admin_id`     | `uuid`        | FK → `users` (`on delete restrict`)                                                                                                                      |
-| `action`       | `text`        | `member_approved`, `ambassador_approved`, `member_rejected`, `ambassador_rejected` (0012), `query_blog_created`, `query_blog_deleted` (check constraint) |
-| `target_type`  | `text`        | `user` or `blog`, fixed by the action (check constraint)                                                                                                 |
-| `target_id`    | `uuid`        | **No foreign key**, on purpose (see below)                                                                                                               |
-| `target_label` | `text`        | The target's name or title at the time, 1–200 characters                                                                                                 |
-| `reason`       | `text` null   | Optional, trimmed, 1–500 characters. For approvals and rejections, the review note                                                                       |
-| `created_at`   | `timestamptz` |                                                                                                                                                          |
+| Column         | Type          | Notes                                                                                                                                                                                                    |
+| -------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log_id`       | `uuid` PK     |                                                                                                                                                                                                          |
+| `admin_id`     | `uuid`        | FK → `users` (`on delete restrict`)                                                                                                                                                                      |
+| `action`       | `text`        | `member_approved`, `ambassador_approved`, `member_rejected`, `ambassador_rejected` (0012), `member_promoted`, `ambassador_demoted` (0014), `query_blog_created`, `query_blog_deleted` (check constraint) |
+| `target_type`  | `text`        | `user` or `blog`, fixed by the action (check constraint)                                                                                                                                                 |
+| `target_id`    | `uuid`        | **No foreign key**, on purpose (see below)                                                                                                                                                               |
+| `target_label` | `text`        | The target's name or title at the time, 1–200 characters                                                                                                                                                 |
+| `reason`       | `text` null   | Optional, trimmed, 1–500 characters. For approvals, rejections and role changes, the note to the member                                                                                                  |
+| `details`      | `jsonb` null  | Role changes only, required for them (0014, `admin_action_logs_details_check`): `fromRole`, `toRole`, `categories` given or removed, `weeklyHours`                                                       |
+| `created_at`   | `timestamptz` |                                                                                                                                                                                                          |
 
 - **Deliberate denormalization.** The target is a plain id plus a snapshot label, so removing
   or renaming a target never blocks it or breaks the log, and an entry stays readable.
@@ -127,6 +132,20 @@ history survives. Reapplying (`POST /api/me/reapply`, rejected accounts only) re
 answers, role and categories, sets the status back to `pending` and clears `review_note`,
 `reviewed_by` and `reviewed_at`; the admin sees earlier decisions from the log.
 
+### Role changes (0014)
+
+Admins promote an approved member to ambassador (1 to 3 categories and a weekly-hours option,
+as at sign-up) and demote an ambassador to member (`POST /api/admin/members/:id/promote` and
+`/demote`, with an optional note). Admins are never promoted or demoted, and no admin changes
+their own role. Each change locks the user's row, checks the role again under the lock (a
+double submit or a second admin gets `409`), then writes the role, the category links
+(inserted, or deleted on demotion), `users.weekly_hours_id` (set, or cleared) and the log entry
+in one transaction. Blogs, comments and answers are never touched. The log entry keeps the
+note in `reason` and what changed in `details` (a snapshot of names, like `target_label`).
+Nothing is copied onto `users`: the member reads the note of her latest role change from the
+log through `GET /api/me` (`roleChangeNote`: the note and its date only), using index 22. The
+API reads role and categories on every request, so new powers apply on the next request.
+
 ### Application answers (0013)
 
 | Object                                                                          | Kind                | Notes                                                             |
@@ -171,7 +190,7 @@ Numbering continues the list in `0003_indexes.sql`.
 | 19  | `comments_blog_idx`                   | Every comment of a blog: the cascade when the purge deletes a blog    |
 | 20  | `blogs_purge_idx`                     | The purge: deleted blogs by `deleted_at` (partial, deleted only)      |
 | 21  | `comments_purge_idx`                  | The purge: deleted comments by `deleted_at` (partial, deleted only)   |
-| 22  | `admin_action_logs_target_idx`        | One applicant's decisions, newest first (admin member record)         |
+| 22  | `admin_action_logs_target_idx`        | One user's decisions, newest first (admin record; latest role change) |
 | 23  | `user_jodhpur_connections_option_idx` | Members by connection; the restrict check when an option goes         |
 | 24  | `user_join_reasons_option_idx`        | Members by reason; the restrict check when an option goes             |
 

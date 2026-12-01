@@ -1,8 +1,9 @@
-import { useState, type SubmitEvent } from 'react';
+import { useId, useState, type SubmitEvent } from 'react';
 
 import { Button } from '../../../components/ui/Button';
 import { Field } from '../../../components/ui/Field';
 import { Input } from '../../../components/ui/Input';
+import { cn } from '../../../lib/cn';
 import { useAuth } from '../authContext';
 import { useFocusFirstInvalid } from '../useFocusFirstInvalid';
 import { EMAIL_MAX } from '../../../../../shared/limits';
@@ -26,6 +27,8 @@ export function SignInForm() {
   const { state, signIn } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(false);
+  const rememberHintId = useId();
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
@@ -50,7 +53,7 @@ export function SignInForm() {
     }
 
     setSubmitting(true);
-    const result = await signIn(email.trim(), password);
+    const result = await signIn(email.trim(), password, remember);
     setSubmitting(false);
     if (!result.ok) setFailure(result.reason);
   };
@@ -101,6 +104,39 @@ export function SignInForm() {
           />
         )}
       </Field>
+
+      <div>
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm text-text">
+          <input
+            type="checkbox"
+            name="remember"
+            checked={remember}
+            onChange={(e) => {
+              setRemember(e.target.checked);
+            }}
+            aria-describedby={rememberHintId}
+            className="peer sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={cn(
+              'grid size-4 shrink-0 place-items-center border transition-colors',
+              'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus',
+              remember ? 'border-primary bg-primary text-on-primary' : 'border-border-strong',
+            )}
+          >
+            {remember && (
+              <svg viewBox="0 0 16 16" className="size-3" fill="none">
+                <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="2" />
+              </svg>
+            )}
+          </span>
+          Remember me
+        </label>
+        <p id={rememberHintId} className="text-xs text-text-subtle">
+          Stay signed in after closing the browser. Leave this off on a shared device.
+        </p>
+      </div>
 
       <Button type="submit" size="lg" aria-disabled={busy || undefined} className="w-full">
         {busy ? 'Signing in…' : 'Sign in'}

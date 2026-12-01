@@ -13,6 +13,8 @@ interface CategoryPickerProps {
   value: string[];
   onChange: (ids: string[]) => void;
   error?: string | undefined;
+  /** The question; by default the applicant's own ("…would you like to help with?"). */
+  legend?: string;
 }
 
 /**
@@ -20,7 +22,12 @@ interface CategoryPickerProps {
  * one to three. Once three are chosen the rest are disabled, and a polite live
  * region says so.
  */
-export function CategoryPicker({ value, onChange, error }: CategoryPickerProps) {
+export function CategoryPicker({
+  value,
+  onChange,
+  error,
+  legend = 'Which categories would you like to help with?',
+}: CategoryPickerProps) {
   const load = useCategories();
   const hintId = useId();
   const errorId = useId();
@@ -35,7 +42,7 @@ export function CategoryPicker({ value, onChange, error }: CategoryPickerProps) 
       aria-describedby={cn(hintId, error && errorId)}
       aria-busy={load.status === 'loading' || undefined}
     >
-      <legend className="text-sm text-text">Which categories would you like to help with?</legend>
+      <legend className="text-sm text-text">{legend}</legend>
       <p id={hintId} aria-live="polite" className="mt-1 text-xs text-text-subtle">
         Choose one to three. {value.length} of {MAX_CATEGORIES} chosen
         {full && '; unselect one to choose another'}.

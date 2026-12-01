@@ -7,10 +7,12 @@ import { listAdminActionsHandler } from '../adminLog/adminLog.handlers.ts';
 import { createQueryBlogHandler, deleteQueryBlogHandler } from '../blogs/blogs.handlers.ts';
 import {
   approveMemberHandler,
+  demoteMemberHandler,
   getMemberForAdminHandler,
   getOverviewHandler,
   listMemberReferralsHandler,
   listMembersForAdminHandler,
+  promoteMemberHandler,
   rejectMemberHandler,
 } from '../members/members.handlers.ts';
 
@@ -31,6 +33,8 @@ export function adminRoutes(deps: { db: Db; requireAuth: RequestHandler }): Rout
   router.get('/members/:userId/referrals', listMemberReferralsHandler(deps));
   router.post('/members/:userId/approve', approveMemberHandler(deps));
   router.post('/members/:userId/reject', rejectMemberHandler(deps));
+  router.post('/members/:userId/promote', promoteMemberHandler(deps));
+  router.post('/members/:userId/demote', demoteMemberHandler(deps));
 
   router.post('/query-blogs', createQueryBlogHandler(deps));
   router.delete('/query-blogs/:blogId', deleteQueryBlogHandler(deps));

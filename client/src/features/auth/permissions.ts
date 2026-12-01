@@ -70,6 +70,40 @@ export function canReviewApplication(
   return canUseAdminPanel(actor) && applicant.status === 'pending' && applicant.role !== 'admin';
 }
 
+interface RoleChangeTarget {
+  readonly id: string;
+  readonly role: Role;
+  readonly status: Status;
+}
+
+/** Promote an approved member to ambassador: another approved admin only. */
+export function canPromoteToAmbassador(
+  actor: Pick<Actor, 'id' | 'role' | 'status'> | null,
+  target: RoleChangeTarget,
+): boolean {
+  return canChangeRole(actor, target) && target.role === 'member';
+}
+
+/** Demote an approved ambassador to member: another approved admin only. */
+export function canDemoteToMember(
+  actor: Pick<Actor, 'id' | 'role' | 'status'> | null,
+  target: RoleChangeTarget,
+): boolean {
+  return canChangeRole(actor, target) && target.role === 'ambassador';
+}
+
+function canChangeRole(
+  actor: Pick<Actor, 'id' | 'role' | 'status'> | null,
+  target: RoleChangeTarget,
+): boolean {
+  return (
+    actor !== null &&
+    canUseAdminPanel(actor) &&
+    actor.id !== target.id &&
+    target.status === 'approved'
+  );
+}
+
 /** Send a new application after a rejection. Admins are never applicants. */
 export function canReapply(actor: Pick<Actor, 'role' | 'status'> | null): boolean {
   return actor?.status === 'rejected' && actor.role !== 'admin';
