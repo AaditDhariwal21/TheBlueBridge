@@ -20,8 +20,8 @@ const TARGET_TYPE: Record<AdminAction, AdminTargetType> = {
   ambassador_demoted: 'user',
   category_request_approved: 'user',
   category_request_rejected: 'user',
-  query_blog_created: 'blog',
-  query_blog_deleted: 'blog',
+  query_topic_created: 'query_topic',
+  query_topic_deleted: 'query_topic',
 };
 
 export interface AdminActionEntry {

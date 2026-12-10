@@ -10,7 +10,10 @@ import type { RichDoc } from '../lib/richText.ts';
 
 export type UserRole = 'member' | 'ambassador' | 'admin';
 export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
-export type BlogType = 'discussion' | 'query';
+/** Who can see a query (0018). Chosen when it is asked; never changes. */
+export type QueryVisibility = 'public' | 'private';
+/** Kept by the database (0018): answered while a live reply by someone else exists. */
+export type QueryStatus = 'unanswered' | 'answered';
 /** A named palette entry; the client maps it to a design token. */
 export type CategoryColor = 'pink' | 'green' | 'blue' | 'orange' | 'black';
 
@@ -21,8 +24,14 @@ export const USER_STATUSES = [
   'rejected',
   'suspended',
 ] as const satisfies UserStatus[];
+export const QUERY_VISIBILITIES = ['public', 'private'] as const satisfies QueryVisibility[];
+export const QUERY_STATUSES = ['unanswered', 'answered'] as const satisfies QueryStatus[];
 
-/** What the admin action log records (admin_action_logs_action_check). */
+/**
+ * What the API records in the admin action log (admin_action_logs_action_check). Entries
+ * written before 0018 may hold LEGACY_ADMIN_ACTIONS instead (features/adminLog reads them
+ * under the current names).
+ */
 export type AdminAction =
   | 'member_approved'
   | 'ambassador_approved'
@@ -32,8 +41,8 @@ export type AdminAction =
   | 'ambassador_demoted'
   | 'category_request_approved'
   | 'category_request_rejected'
-  | 'query_blog_created'
-  | 'query_blog_deleted';
+  | 'query_topic_created'
+  | 'query_topic_deleted';
 export const ADMIN_ACTIONS = [
   'member_approved',
   'ambassador_approved',
@@ -43,10 +52,10 @@ export const ADMIN_ACTIONS = [
   'ambassador_demoted',
   'category_request_approved',
   'category_request_rejected',
-  'query_blog_created',
-  'query_blog_deleted',
+  'query_topic_created',
+  'query_topic_deleted',
 ] as const satisfies AdminAction[];
-export type AdminTargetType = 'user' | 'blog';
+export type AdminTargetType = 'user' | 'query_topic';
 
 /**
  * What a role change altered, kept with its log entry (admin_action_logs.details, 0014): the
@@ -76,12 +85,14 @@ export type AdminActionDetails = RoleChangeDetails | CategoryChangeDetails;
 
 export type CategoryRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
-/** What a notification reports (notifications_type_check, 0017). */
+/** What a notification reports (notifications_type_check, 0017 and 0018). */
 export type NotificationType =
   | 'blog_comment'
   | 'comment_reply'
-  | 'query_reply'
   | 'new_query'
+  | 'new_private_query'
+  | 'query_reply'
+  | 'answer_reply'
   | 'application_approved'
   | 'application_rejected'
   | 'promoted'
@@ -93,8 +104,10 @@ export type NotificationType =
 export const NOTIFICATION_TYPES = [
   'blog_comment',
   'comment_reply',
-  'query_reply',
   'new_query',
+  'new_private_query',
+  'query_reply',
+  'answer_reply',
   'application_approved',
   'application_rejected',
   'promoted',
@@ -166,7 +179,13 @@ export interface ReferralCodesTable {
 export interface BlogsTable {
   blog_id: Generated<string>;
   user_id: string;
-  type: BlogType;
+  /**
+   * Expand/contract (0018): rows of type 'query' are legacy query containers, copied into the
+   * Queries tables and kept only for the previous backend until the contract step drops them
+   * and this column. The API never writes it (the default is 'discussion') and reads
+   * discussions only.
+   */
+  type: ColumnType<'discussion' | 'query', never, never>;
   title: string;
   /** Plain text; for formatted blogs, derived from `content`. */
   body: string;
@@ -187,6 +206,50 @@ export interface CommentsTable {
   user_id: string | null;
   parent_comment_id: string | null;
   /** Null only once a deleted comment has been scrubbed by the purge (0011). */
+  body: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+/** A topic of Queries: one live per category at a time, started by an admin (0018). */
+export interface QueryTopicsTable {
+  topic_id: Generated<string>;
+  /** Never changes (query_topics_category_immutable). */
+  cat_id: string;
+  title: string;
+  description: string;
+  created_by: string;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+/** A query (0018). Visibility, topic and author never change (queries_*_immutable). */
+export interface QueriesTable {
+  query_id: Generated<string>;
+  topic_id: ColumnType<string, string, never>;
+  user_id: ColumnType<string, string, never>;
+  visibility: ColumnType<QueryVisibility, QueryVisibility, never>;
+  /** Written only by the database's triggers. */
+  status: ColumnType<QueryStatus, never, never>;
+  body: string;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+  deleted_at: Date | null;
+  deleted_by: string | null;
+}
+
+/** An answer or follow-up under a query, threaded like comments (0018). */
+export interface QueryRepliesTable {
+  reply_id: Generated<string>;
+  query_id: ColumnType<string, string, never>;
+  parent_reply_id: ColumnType<string | null, string | null, never>;
+  /** Null only once a deleted reply has been scrubbed by the purge. */
+  user_id: string | null;
+  /** Null only once a deleted reply has been scrubbed by the purge. */
   body: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
@@ -245,6 +308,11 @@ export interface PurgeRunsTable {
   blog_comments_deleted: number;
   comments_deleted: number;
   comments_scrubbed: number;
+  /** 0018. */
+  query_topics_deleted: number;
+  queries_deleted: number;
+  query_replies_deleted: number;
+  query_replies_scrubbed: number;
   complete: boolean;
 }
 
@@ -284,7 +352,7 @@ export interface CategoryChangeRequestCategoriesTable {
   cat_id: string;
 }
 
-/** In-app notifications (0017). */
+/** In-app notifications (0017; query targets 0018). One target column per type. */
 export interface NotificationsTable {
   notification_id: Generated<string>;
   recipient_id: string;
@@ -293,6 +361,9 @@ export interface NotificationsTable {
   blog_id: string | null;
   comment_id: string | null;
   category_request_id: string | null;
+  topic_id: string | null;
+  query_id: string | null;
+  reply_id: string | null;
   count: Generated<number>;
   read_at: Date | null;
   created_at: Generated<Date>;
@@ -315,6 +386,9 @@ export interface Database {
   blogs: BlogsTable;
   comments: CommentsTable;
   blogs_categories: BlogsCategoriesTable;
+  query_topics: QueryTopicsTable;
+  queries: QueriesTable;
+  query_replies: QueryRepliesTable;
   user_categories: UserCategoriesTable;
   admin_action_logs: AdminActionLogsTable;
   jodhpur_connections: JodhpurConnectionsTable;

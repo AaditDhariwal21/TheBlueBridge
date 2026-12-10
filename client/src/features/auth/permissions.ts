@@ -26,23 +26,44 @@ export function canComment(actor: Actor | null): boolean {
   return isApproved(actor);
 }
 
-export function canPostQuery(actor: Actor | null): boolean {
+/** Ask a query, public or private, in any topic: any approved account. */
+export function canAskQuery(actor: Actor | null): boolean {
   return isApproved(actor);
 }
 
-/** Its author, an ambassador for the query blog's category, or an admin. */
-export function canReplyUnderQuery(
-  actor: Actor | null,
-  query: { readonly authorId: string | null; readonly categoryId: string },
-): boolean {
-  if (!isApproved(actor)) return false;
-  return actor.id === query.authorId || hasCategoryPower(actor, [query.categoryId]);
+/** What the query rules need to know about a query. */
+export interface QueryAccess {
+  readonly authorId: string;
+  /** Its topic's category. */
+  readonly categoryId: string;
+  readonly visibility: 'public' | 'private';
 }
 
 /**
- * Remove a discussion blog, or a comment or query on a blog tagged with these categories.
- * A whole Query Blog needs canDeleteQueryBlog.
+ * See a query with its answers: everyone signed in for a public one. A private one: its author, the
+ * approved ambassadors of its topic's category, and approved admins.
  */
+export function canViewQuery(actor: Actor | null, query: QueryAccess): boolean {
+  if (actor === null) return false;
+  if (query.visibility === 'public') return true;
+  if (actor.id === query.authorId) return true;
+  return isApproved(actor) && hasCategoryPower(actor, [query.categoryId]);
+}
+
+/** Answer a query or reply in its thread: its author, the topic's ambassadors, admins. */
+export function canReplyToQuery(actor: Actor | null, query: QueryAccess): boolean {
+  if (!isApproved(actor) || !canViewQuery(actor, query)) return false;
+  return actor.id === query.authorId || hasCategoryPower(actor, [query.categoryId]);
+}
+
+/** Remove a query or any reply under it: the topic's ambassadors and admins. */
+export function canModerateQuery(actor: Actor | null, query: QueryAccess): boolean {
+  return (
+    isApproved(actor) && canViewQuery(actor, query) && hasCategoryPower(actor, [query.categoryId])
+  );
+}
+
+/** Remove a blog, or a comment on a blog tagged with these categories. */
 export function canModerate(actor: Actor | null, categoryIds: readonly string[]): boolean {
   return isApproved(actor) && hasCategoryPower(actor, categoryIds);
 }
@@ -52,13 +73,13 @@ export function canUseAdminPanel(actor: Pick<Actor, 'role' | 'status'> | null): 
   return actor?.status === 'approved' && actor.role === 'admin';
 }
 
-/** Start a category's Query Blog (one per category). Admins only. */
-export function canCreateQueryBlog(actor: Actor | null): boolean {
+/** Start a topic of Queries (one live per category). Admins only. */
+export function canStartQueryTopic(actor: Actor | null): boolean {
   return canUseAdminPanel(actor);
 }
 
-/** Remove a whole Query Blog. Admins only; ambassadors moderate inside it. */
-export function canDeleteQueryBlog(actor: Actor | null): boolean {
+/** Remove a topic with every query in it. Admins only; ambassadors moderate inside it. */
+export function canRemoveQueryTopic(actor: Actor | null): boolean {
   return canUseAdminPanel(actor);
 }
 

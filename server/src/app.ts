@@ -15,6 +15,7 @@ import { healthRoutes } from './features/health/health.routes.ts';
 import { membersRoutes } from './features/members/members.routes.ts';
 import { notificationsRoutes } from './features/notifications/notifications.routes.ts';
 import { profileOptionsRoutes } from './features/profileOptions/profileOptions.routes.ts';
+import { queriesRoutes } from './features/queries/queries.routes.ts';
 import { referralsRoutes } from './features/referrals/referrals.routes.ts';
 import { usersRoutes } from './features/users/users.routes.ts';
 import type { AccessTokenVerifier } from './lib/accessToken.ts';
@@ -69,7 +70,11 @@ export function createApp(deps: AppDeps): Express {
 
 /** The route table. Every path below is served under /api. */
 function apiRouter(deps: AppDeps): Router {
-  const withAuth = { ...deps, requireAuth: requireAuth(deps), limitWrites: writeRateLimit() };
+  const withAuth = {
+    ...deps,
+    requireAuth: requireAuth(deps),
+    limitWrites: writeRateLimit(),
+  };
   const router = Router();
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store'); // responses carry personal data
@@ -86,8 +91,9 @@ function apiRouter(deps: AppDeps): Router {
   router.use(categoryRequestsRoutes(withAuth)); //   /me/category-requests[/latest, /:id/cancel]
   router.use(membersRoutes(withAuth)); //            GET  /members[/:id], /members/count
   router.use(referralsRoutes(withAuth)); //          GET  /me/referrals
-  router.use(blogsRoutes(withAuth)); //              /blogs[/:id], /query-blogs[/:id], /me/blogs
+  router.use(blogsRoutes(withAuth)); //              /blogs[/:id], /me/blogs
   router.use(commentsRoutes(withAuth)); //           /blogs/:id/comments[/:commentId], /me/comments
+  router.use(queriesRoutes(withAuth)); //            /query-topics, /queries[/:id[/replies]], /me/queries
   router.use('/admin', adminRoutes(withAuth)); //    /admin/* (approved admins only)
   return router;
 }

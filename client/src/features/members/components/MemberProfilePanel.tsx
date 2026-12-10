@@ -2,6 +2,7 @@ import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { useQuery } from '../../../lib/useQuery';
 import { AuthorActivity } from '../../blogs/components/mine/MyActivity';
+import { MemberQueries } from '../../queries/components/QueryActivity';
 import { fetchProfile } from '../api';
 import type { MemberSummary } from '../types';
 import { MemberPanel, PanelSection } from './MemberPanel';
@@ -58,6 +59,9 @@ function ProfileSections({ memberId }: { memberId: string }) {
       </PanelSection>
       <PanelSection title="Blogs and comments">
         <AuthorActivity authorId={memberId} />
+      </PanelSection>
+      <PanelSection title="Queries">
+        <MemberQueries authorId={memberId} />
       </PanelSection>
     </>
   );

@@ -15,6 +15,9 @@ import {
   categoryId,
   insertBlog,
   insertComment,
+  insertQuery,
+  insertReply,
+  insertTopic,
   insertUser,
   type TestUser,
 } from '../support/fixtures.ts';
@@ -132,46 +135,250 @@ describe('database constraints and triggers', { skip: skipWithoutDatabase }, () 
       );
       assert.equal(error.constraint, 'blogs_discussion_has_category');
     });
+  });
 
-    it('requires exactly one category on a query blog', async () => {
-      for (const categoryIds of [[], [tech, finance]]) {
-        const error = await pgError(
-          insertBlog(t.db, { authorId: author.id, type: 'query', categoryIds }),
-        );
-        assert.equal(error.constraint, 'blogs_query_one_category');
-      }
+  describe('queries', () => {
+    let ambassador: TestUser;
+    let topic: string;
+
+    beforeEach(async () => {
+      ambassador = await insertUser(t.db, { role: 'ambassador', categories: ['Tech'] });
+      topic = await insertTopic(t.db, { categoryId: tech, createdBy: author.id });
     });
 
-    it('allows one live query blog per category', async () => {
-      const first = await insertBlog(t.db, {
-        authorId: author.id,
-        type: 'query',
-        categoryIds: [tech],
-      });
+    const statusOf = async (queryId: string) =>
+      (
+        await t.db
+          .selectFrom('queries')
+          .select('status')
+          .where('query_id', '=', queryId)
+          .executeTakeFirstOrThrow()
+      ).status;
+    const removeReply = (replyId: string) =>
+      t.db
+        .updateTable('query_replies')
+        .set({ deleted_at: new Date(), deleted_by: ambassador.id })
+        .where('reply_id', '=', replyId)
+        .execute();
+
+    it('allows one live topic per category', async () => {
       const duplicate = await pgError(
-        insertBlog(t.db, { authorId: author.id, type: 'query', categoryIds: [tech] }),
+        insertTopic(t.db, { categoryId: tech, createdBy: author.id }),
       );
-      assert.equal(duplicate.constraint, 'blogs_one_query_blog_per_category');
+      assert.equal(duplicate.constraint, 'query_topics_live_category_key');
       assert.equal(duplicate.code, '23505');
 
-      // Another category is fine, and so is a replacement once the first is deleted.
-      await insertBlog(t.db, { authorId: author.id, type: 'query', categoryIds: [finance] });
+      // Another category is fine, and so is a replacement once the first is removed.
+      await insertTopic(t.db, { categoryId: finance, createdBy: author.id });
       await t.db
-        .updateTable('blogs')
+        .updateTable('query_topics')
         .set({ deleted_at: new Date(), deleted_by: author.id })
-        .where('blog_id', '=', first)
+        .where('topic_id', '=', topic)
         .execute();
-      await insertBlog(t.db, { authorId: author.id, type: 'query', categoryIds: [tech] });
+      await insertTopic(t.db, { categoryId: tech, createdBy: author.id });
 
-      // Undeleting the old one would make two live query blogs.
+      // Undeleting the old one would make two live topics.
       const undelete = await pgError(
-        t.db
-          .updateTable('blogs')
-          .set({ deleted_at: null, deleted_by: null })
-          .where('blog_id', '=', first)
-          .execute(),
+        sql`update public.query_topics set deleted_at = null, deleted_by = null
+            where topic_id = ${topic}`.execute(t.db),
       );
-      assert.equal(undelete.constraint, 'blogs_one_query_blog_per_category');
+      assert.equal(undelete.constraint, 'query_topics_live_category_key');
+    });
+
+    it('never changes who a query is for: visibility, topic, author, category', async () => {
+      const query = await insertQuery(t.db, {
+        topicId: topic,
+        authorId: author.id,
+        visibility: 'private',
+      });
+      const other = await insertTopic(t.db, { categoryId: legal, createdBy: author.id });
+      const reply = await insertReply(t.db, { queryId: query, authorId: ambassador.id });
+      const elsewhere = await insertQuery(t.db, {
+        topicId: other,
+        authorId: author.id,
+        visibility: 'public',
+      });
+      // Each attempt starts only when it is checked, so every rejection is awaited.
+      const cases: [() => Promise<unknown>, string][] = [
+        [
+          () =>
+            sql`update public.queries set visibility = 'public' where query_id = ${query}`.execute(
+              t.db,
+            ),
+          'queries_visibility_immutable',
+        ],
+        [
+          () =>
+            sql`update public.queries set topic_id = ${other} where query_id = ${query}`.execute(
+              t.db,
+            ),
+          'queries_audience_immutable',
+        ],
+        [
+          () =>
+            sql`update public.queries set user_id = ${ambassador.id} where query_id = ${query}`.execute(
+              t.db,
+            ),
+          'queries_audience_immutable',
+        ],
+        [
+          () =>
+            sql`update public.query_topics set cat_id = ${legal} where topic_id = ${topic}`.execute(
+              t.db,
+            ),
+          'query_topics_category_immutable',
+        ],
+        [
+          () =>
+            sql`update public.query_replies set query_id = ${elsewhere} where reply_id = ${reply}`.execute(
+              t.db,
+            ),
+          'query_replies_thread_immutable',
+        ],
+      ];
+      for (const [attempt, constraint] of cases) {
+        const error = await pgError(attempt());
+        assert.equal(error.constraint, constraint);
+        assert.equal(error.code, '23514');
+      }
+      const row = await t.db
+        .selectFrom('queries')
+        .select(['visibility', 'topic_id', 'user_id'])
+        .where('query_id', '=', query)
+        .executeTakeFirstOrThrow();
+      assert.deepEqual(row, { visibility: 'private', topic_id: topic, user_id: author.id });
+    });
+
+    it('refuses a query without a known visibility, and a reply under another query', async () => {
+      const missing = await pgError(
+        sql`insert into public.queries (topic_id, user_id, body)
+            values (${topic}, ${author.id}, 'Hi')`.execute(t.db),
+      );
+      assert.equal(missing.code, '23502'); // not null: there is no default
+      const unknown = await pgError(
+        sql`insert into public.queries (topic_id, user_id, visibility, body)
+            values (${topic}, ${author.id}, 'members', 'Hi')`.execute(t.db),
+      );
+      assert.equal(unknown.constraint, 'queries_visibility_check');
+
+      const first = await insertQuery(t.db, {
+        topicId: topic,
+        authorId: author.id,
+        visibility: 'public',
+      });
+      const second = await insertQuery(t.db, {
+        topicId: topic,
+        authorId: author.id,
+        visibility: 'private',
+      });
+      const answer = await insertReply(t.db, { queryId: first, authorId: ambassador.id });
+      const error = await pgError(
+        insertReply(t.db, { queryId: second, authorId: ambassador.id, parentId: answer }),
+      );
+      assert.equal(error.constraint, 'query_replies_parent_same_query_fkey');
+    });
+
+    it('keeps the status: answered while a live reply by someone other than the asker exists', async () => {
+      const query = await insertQuery(t.db, {
+        topicId: topic,
+        authorId: author.id,
+        visibility: 'private',
+      });
+      assert.equal(await statusOf(query), 'unanswered');
+
+      // The asker's own follow-up does not answer it.
+      const followUp = await insertReply(t.db, { queryId: query, authorId: author.id });
+      assert.equal(await statusOf(query), 'unanswered');
+
+      const first = await insertReply(t.db, {
+        queryId: query,
+        authorId: ambassador.id,
+        parentId: followUp,
+      });
+      assert.equal(await statusOf(query), 'answered');
+      const admin = await insertUser(t.db, { role: 'admin' });
+      const second = await insertReply(t.db, { queryId: query, authorId: admin.id });
+
+      await removeReply(first);
+      assert.equal(await statusOf(query), 'answered');
+      await removeReply(second);
+      assert.equal(await statusOf(query), 'unanswered');
+
+      // Any statement that writes the status gets the true value instead.
+      await sql`update public.queries set status = 'answered' where query_id = ${query}`.execute(
+        t.db,
+      );
+      assert.equal(await statusOf(query), 'unanswered');
+      const inserted = await sql<{ status: string }>`
+        insert into public.queries (topic_id, user_id, visibility, body, status)
+        values (${topic}, ${author.id}, 'public', 'Hi', 'answered') returning status`.execute(t.db);
+      assert.equal(inserted.rows[0]?.status, 'unanswered');
+
+      // A hard delete (the purge) counts too.
+      const third = await insertReply(t.db, { queryId: query, authorId: ambassador.id });
+      assert.equal(await statusOf(query), 'answered');
+      await t.db.deleteFrom('query_replies').where('reply_id', '=', third).execute();
+      assert.equal(await statusOf(query), 'unanswered');
+    });
+
+    it('locks the query while its replies change, so two removals at once leave it unanswered', async () => {
+      const query = await insertQuery(t.db, {
+        topicId: topic,
+        authorId: author.id,
+        visibility: 'public',
+      });
+      const answerA = await insertReply(t.db, { queryId: query, authorId: ambassador.id });
+      const answerB = await insertReply(t.db, { queryId: query, authorId: ambassador.id });
+      const remove =
+        'update public.query_replies set deleted_at = now(), deleted_by = $2 where reply_id = $1';
+      const first = await t.pool.connect();
+      const second = await t.pool.connect();
+      try {
+        await first.query('begin');
+        await second.query('begin');
+        const { rows } = await second.query<{ pid: number }>('select pg_backend_pid() as pid');
+        const secondPid = rows[0]?.pid;
+        await first.query(remove, [answerA, ambassador.id]);
+
+        let settled = false;
+        const racing = second.query(remove, [answerB, ambassador.id]).finally(() => {
+          settled = true;
+        });
+        racing.catch(() => null); // inspected below
+
+        // Without the lock on the query row each transaction would still see the other's answer
+        // as live, both would keep 'answered', and the query would stay answered with none left.
+        await waitUntil(async () => settled || (await isWaitingOnLock(t.pool, secondPid)));
+        assert.equal(settled, false, 'the second removal should wait for the first transaction');
+
+        await first.query('commit');
+        await racing;
+        await second.query('commit');
+      } finally {
+        first.release();
+        second.release();
+      }
+      assert.equal(await statusOf(query), 'unanswered');
+    });
+
+    it('removes queries and replies with their topic, and keeps a category while a topic uses it', async () => {
+      const query = await insertQuery(t.db, {
+        topicId: topic,
+        authorId: author.id,
+        visibility: 'private',
+      });
+      await insertReply(t.db, { queryId: query, authorId: ambassador.id });
+      const inUse = await pgError(
+        t.db.deleteFrom('categories').where('cat_id', '=', tech).execute(),
+      );
+      assert.equal(inUse.code, '23503');
+
+      await t.db.deleteFrom('query_topics').where('topic_id', '=', topic).execute();
+      const { rows } = await sql<{ n: number }>`
+        select (select count(*) from public.queries)::int
+             + (select count(*) from public.query_replies)::int as n
+      `.execute(t.db);
+      assert.equal(rows[0]?.n, 0);
     });
   });
 

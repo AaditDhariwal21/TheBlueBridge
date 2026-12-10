@@ -29,14 +29,30 @@ export async function insertAdminAction(
     .execute();
 }
 
+/**
+ * The log is append-only, so entries written before 0018 keep the names topics of Queries had
+ * then (action 'query_blog_created' / 'query_blog_deleted', target type 'blog', with the topic's
+ * id). They are read, and filtered, under the current names.
+ */
+const LEGACY_NAMES: Partial<Record<AdminAction, string>> = {
+  query_topic_created: 'query_blog_created',
+  query_topic_deleted: 'query_blog_deleted',
+};
+const currentAction = sql<AdminAction>`case l.action
+  when 'query_blog_created' then 'query_topic_created'
+  when 'query_blog_deleted' then 'query_topic_deleted'
+  else l.action end`;
+const currentTargetType = sql<AdminTargetType>`case l.target_type
+  when 'blog' then 'query_topic' else l.target_type end`;
+
 function entries(db: Db) {
   return db
     .selectFrom('admin_action_logs as l')
     .innerJoin('users as admin', 'admin.user_id', 'l.admin_id')
     .select([
       'l.log_id',
-      'l.action',
-      'l.target_type',
+      currentAction.as('action'),
+      currentTargetType.as('target_type'),
       'l.target_id',
       'l.target_label',
       'l.reason',
@@ -58,7 +74,16 @@ export function selectAdminActions(
   page: { limit: number; cursor?: Cursor | undefined },
 ) {
   let query = entries(db);
-  if (filter.action !== undefined) query = query.where('l.action', '=', filter.action);
+  const { action } = filter;
+  if (action !== undefined) {
+    const legacy = LEGACY_NAMES[action];
+    // A single name keeps the ordered scan of _action_idx; the two topic actions also match
+    // their old name, a small set sorted after the lookup.
+    query =
+      legacy === undefined
+        ? query.where('l.action', '=', action)
+        : query.where(sql<boolean>`l.action in (${action}, ${legacy})`);
+  }
   if (filter.adminId !== undefined) query = query.where('l.admin_id', '=', filter.adminId);
   if (page.cursor !== undefined) {
     query = query.where(keysetBefore('l.created_at', 'l.log_id', page.cursor));

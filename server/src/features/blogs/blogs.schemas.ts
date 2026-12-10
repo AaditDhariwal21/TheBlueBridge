@@ -5,7 +5,7 @@ import { cursorCodec, cursorParam, pgTimestamp, type Cursor } from '../../lib/cu
 import { parseRichDoc, toPlainText, type RichDoc } from '../../lib/richText.ts';
 import { toPrefixTsQuery } from '../../lib/searchQuery.ts';
 import { normalizeSingleLine } from '../../lib/text.ts';
-import { multilineText, singleLineText } from '../../lib/validation.ts';
+import { singleLineText } from '../../lib/validation.ts';
 
 /** GET /me/blogs and /me/comments. */
 export const listFeedQuery = z.strictObject({
@@ -121,19 +121,4 @@ export const createBlogBody = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length, { error: 'Choose each category once.' }),
 });
 
-export const createQueryBlogBody = z.strictObject({
-  categoryId: z.uuid({ error: 'Choose a category.' }),
-  title: singleLineText(
-    BLOG_LIMITS.queryTitleMin,
-    BLOG_LIMITS.queryTitleMax,
-    'Give the Query Blog a title.',
-  ),
-  description: multilineText(
-    BLOG_LIMITS.queryDescriptionMin,
-    BLOG_LIMITS.queryDescriptionMax,
-    'Describe what people can ask here.',
-  ),
-});
-
 export type CreateBlogInput = z.output<typeof createBlogBody>;
-export type CreateQueryBlogInput = z.output<typeof createQueryBlogBody>;

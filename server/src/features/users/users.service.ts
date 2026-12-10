@@ -7,7 +7,12 @@ import { toAvatarWebp } from '../../lib/avatarImage.ts';
 import type { AvatarStorage, AvatarUrl } from '../../lib/avatarStorage.ts';
 import { AppError, validationError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
-import { canChangeAvatar, canReapply, type ScopedActor } from '../../policies/permissions.ts';
+import {
+  canChangeAvatar,
+  canReapply,
+  type Actor,
+  type ScopedActor,
+} from '../../policies/permissions.ts';
 import { getLatestRoleChangeNote, type RoleChangeNoteDto } from '../adminLog/adminLog.service.ts';
 import { allCategoriesExist, type Category } from '../categories/categories.service.ts';
 import { notify } from '../notifications/notifications.service.ts';
@@ -150,9 +155,15 @@ export async function getApplicationDetails(
  * The viewer with their own categories, for category-scoped permission checks.
  * Only ambassadors have categories, so nobody else costs a query.
  */
-export async function getScopedActor(db: Db, viewer: Viewer): Promise<ScopedActor> {
-  const categoryIds = viewer.role === 'ambassador' ? await selectCategoryIds(db, viewer.id) : [];
-  return { id: viewer.id, role: viewer.role, status: viewer.status, categoryIds };
+export async function getScopedActor(db: Db, actor: Actor): Promise<ScopedActor> {
+  const categoryIds = actor.role === 'ambassador' ? await selectCategoryIds(db, actor.id) : [];
+  return { id: actor.id, role: actor.role, status: actor.status, categoryIds };
+}
+
+/** Anyone's current role, status and categories, read now (e.g. before notifying them). */
+export async function findScopedActor(db: Db, userId: string): Promise<ScopedActor | undefined> {
+  const principal = await findPrincipal(db, userId);
+  return principal && getScopedActor(db, principal);
 }
 
 /**

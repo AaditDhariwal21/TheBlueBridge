@@ -11,7 +11,7 @@ Vite :5180 ──/api proxy──▶ API :3001        Browser ──▶ Vercel (
                               │                │
                               ▼                └──https──▶ Render (API) ──▶ Supabase PROD
                        Supabase DEV                         CORS_ORIGINS = the Vercel site
-server/.env, client/.env.local              Render + Vercel environment variables
+server/.env.local, client/.env.local              Render + Vercel environment variables
 ```
 
 **Why the browser calls Render directly (CORS) instead of Vercel proxying `/api`:** behind a
@@ -27,13 +27,13 @@ Where each value lives:
 
 | File / place                   | Environment | Committed? | Holds                                                                |
 | ------------------------------ | ----------- | ---------- | -------------------------------------------------------------------- |
-| `server/.env`                  | dev         | no         | dev server settings and secrets                                      |
+| `server/.env.local`            | dev         | no         | dev server settings and secrets                                      |
 | `client/.env.local`            | dev         | no         | dev Supabase URL + publishable key                                   |
 | `server/.env.production.local` | prod        | no         | prod database settings, only for running migrations from your laptop |
 | Render → Environment           | prod        | no         | prod server settings and secrets                                     |
 | Vercel → Environment Variables | prod        | no         | prod public build settings                                           |
 
-Never copy prod values into `server/.env` or `client/.env.local`.
+Never copy prod values into `server/.env.local` or `client/.env.local`.
 
 ---
 
@@ -79,7 +79,7 @@ Keep the prod URL, publishable key, secret key and Session pooler connection str
 5. Run [`verify-lockdown.sql`](../server/src/db/manual/verify-lockdown.sql) in the prod SQL
    Editor: both results must be empty.
 
-The dev scripts (`db:migrate`, `db:seed`) read `server/.env` and therefore always hit dev; the
+The dev scripts (`db:migrate`, `db:seed`) read `server/.env.local` and therefore always hit dev; the
 `:prod` ones read only `server/.env.production.local`.
 
 ## 3. Render (the API)
@@ -185,7 +185,7 @@ key or the database URL in Vercel.
 
 ### Local (dev) — unchanged
 
-`server/.env` and `client/.env.local` as set up in `SUPABASE_SETUP.md`, pointing at the dev
+`server/.env.local` and `client/.env.local` as set up in `SUPABASE_SETUP.md`, pointing at the dev
 project. Leave `VITE_API_URL` and `CORS_ORIGINS` unset locally.
 
 ---
@@ -211,7 +211,7 @@ deleted. Use one bucket and one token per environment (dev, prod).
    token): permission **Object Read & Write**, **Apply to specific buckets only** → this bucket,
    no expiry (or a long one, with a reminder to rotate). Create, then copy the **Access Key ID**
    and **Secret Access Key** at once (shown once): `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`.
-5. Put the five values in `server/.env` (dev bucket) and in Render's environment (prod bucket;
+5. Put the five values in `server/.env.local` (dev bucket) and in Render's environment (prod bucket;
    the two keys are secrets). Restart the API. Without them the API still runs, with uploads
    switched off.
 
@@ -223,6 +223,12 @@ The site's Content-Security-Policy already allows `https:` images, so no Vercel 
 
 - **Schema changes:** add a migration, apply it to dev (`db:migrate`), then to prod (Pre-Deploy
   Command, or `db:migrate:prod` before pushing).
+- **Queries release (0018):** strictly migration, then the API, then
+  `select public.sync_legacy_queries();`, then the site, then the verification script
+  ([`DATABASE.md`](DATABASE.md), "Deploying 0018"). The new site needs the new API (its
+  `/queries` routes and `?include=queries` on notifications, which the previous API rejects),
+  so the site must not go live first: if Vercel builds on every push, cancel or hold that
+  deployment (or promote it only once the API is live).
 - **Client IPs:** rate limits count by `CF-Connecting-IP` (`CLIENT_IP_HEADER`). Check it with
   `curl -si https://<render>.onrender.com/api/health`: the `ratelimit-policy` header's `pk` must
   stay the same across requests and must not change when you send a made-up `X-Forwarded-For`.

@@ -9,18 +9,24 @@ export const PASSWORD_LIMITS = { min: 6, maxBytes: 72 } as const;
 
 export const EMAIL_MAX = 254;
 
-/** Discussion blogs, Query Blogs and comments. */
+/** Blogs and their comments. */
 export const BLOG_LIMITS = {
   titleMin: 8,
   titleMax: 140,
   bodyMin: 20,
   bodyMax: 12_000,
   maxCategories: 5,
-  queryTitleMin: 3,
-  queryTitleMax: 80,
-  queryDescriptionMin: 10,
-  queryDescriptionMax: 500,
   commentMax: 2_000,
+} as const;
+
+/** Queries: topics (started by admins), queries and the replies under them. */
+export const QUERY_LIMITS = {
+  topicTitleMin: 3,
+  topicTitleMax: 80,
+  topicDescriptionMin: 10,
+  topicDescriptionMax: 500,
+  bodyMax: 2_000,
+  replyMax: 2_000,
 } as const;
 
 /** The membership application (sign-up and reapply). */

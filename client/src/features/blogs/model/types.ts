@@ -1,4 +1,5 @@
 import type { Page } from '../../../lib/usePagedList';
+import type { Role } from '../../auth/types';
 import type { Category } from '../../categories/types';
 import type { RichDoc } from './richText';
 
@@ -38,32 +39,18 @@ export interface Blog {
   commentCount: number;
 }
 
-/** A pinned topic space: one per category, started by an ambassador or admin. */
-export interface QueryBlog {
-  id: string;
-  title: string;
-  description: string;
-  category: Category;
-  /** Live top-level queries. */
-  queryCount: number;
-  lastActivityAt: string;
-}
-
-/** What a comment thread hangs off: a discussion blog, or a Query Blog. */
-export type CommentSubject =
-  { kind: 'blog'; blogId: string } | { kind: 'query'; queryBlogId: string };
-
 /**
- * One entry in a thread. Threads are flat lists; the tree is rebuilt from
- * `parentId` on the client. On a Query Blog, a top-level comment is a query.
- * A removed comment appears only while live replies hang from it: a placeholder with no
- * body and no author.
+ * One entry in a thread: a comment on a blog, or an answer or reply under a query (Queries
+ * shows its threads with the same view). Threads are flat lists; the tree is rebuilt from
+ * `parentId` on the client. A removed entry appears only while live replies hang from it: a
+ * placeholder with no body and no author.
  */
 export interface Comment {
   id: string;
-  subject: CommentSubject;
   parentId: string | null;
   author: User | null;
+  /** The author's role, where the thread shows it (Queries); null on blogs. */
+  authorRole: Role | null;
   body: string | null;
   removed: boolean;
   createdAt: string;
@@ -75,28 +62,17 @@ export interface NewBlogInput {
   categoryIds: string[];
 }
 
-/** An entry in "My blogs": a discussion blog or a Query Blog the member started. */
-export interface MyBlog extends Blog {
-  type: 'discussion' | 'query';
-}
-
-/** An entry in "My comments": what was written, and where. */
+/** An entry in "My comments": what was written, and on which blog. */
 export interface MyComment {
   id: string;
   parentId: string | null;
   body: string;
   createdAt: string;
-  blog: { id: string; title: string; type: 'discussion' | 'query' };
-}
-
-export interface NewQueryBlogInput {
-  categoryId: string;
-  title: string;
-  description: string;
+  blog: { id: string; title: string };
 }
 
 export interface NewCommentInput {
-  subject: CommentSubject;
+  blogId: string;
   parentId: string | null;
   body: string;
 }

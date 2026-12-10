@@ -1,18 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 
 import { setQueryData, updateQueriesWhere, updateQueryData } from '../../../lib/queryCache';
 import { usePagedList, type ListData, type PagedList } from '../../../lib/usePagedList';
 import { useQuery, useQueryData } from '../../../lib/useQuery';
 import { blogsApi } from '../api';
-import { subjectFromKey, subjectKey, type SubjectKey } from '../lib/subject';
-import type {
-  Blog,
-  Comment,
-  CommentSubject,
-  NewBlogInput,
-  NewQueryBlogInput,
-  QueryBlog,
-} from '../model/types';
+import type { Blog, Comment, NewBlogInput } from '../model/types';
 
 /**
  * The only way UI components read or change Blogs data. Everything is cached in the app's
@@ -28,10 +20,8 @@ const KEYS = {
     `blogs/feed?q=${encodeURIComponent(q)}&categories=${categories}`,
   /** A discussion blog with its body; null when it doesn't exist (or was removed). */
   blog: (id: string) => `blogs/blog/${id}`,
-  thread: (key: SubjectKey) => `blogs/thread/${key}`,
-  queryBlogs: 'blogs/query-blogs',
-  /** A Query Blog; null when it doesn't exist (or was removed). */
-  queryBlog: (id: string) => `blogs/query-blog/${id}`,
+  /** A blog's comments. */
+  thread: (blogId: string) => `blogs/thread/${blogId}`,
   /** The blog this session just published, so the Feed can highlight it. */
   justPublished: 'blogs/just-published',
 };
@@ -88,7 +78,7 @@ export function useCreateBlog(): (input: NewBlogInput) => Promise<Blog> {
   return useCallback(async (input) => {
     const blog = await blogsApi.createBlog(input);
     setQueryData(KEYS.blog(blog.id), blog);
-    setQueryData(KEYS.thread(subjectKey({ kind: 'blog', blogId: blog.id })), []);
+    setQueryData(KEYS.thread(blog.id), []);
     updateQueryData<ListData<Blog>>(KEYS.feed, (list) => ({
       ...list,
       items: [blog, ...list.items.filter((b) => b.id !== blog.id)],
@@ -136,38 +126,40 @@ export function useBlog(id: string): ItemResult<Blog> {
 
 /* ----------------------------------------------------------------- threads */
 
+/**
+ * A conversation as the thread view (components/comments) uses it: a blog's comments, or a
+ * query's answers and replies (features/queries).
+ */
 export interface ThreadResult {
   comments: Comment[];
   status: 'loading' | 'ready' | 'error';
   retry: () => void;
   /** Posts as the signed-in member. Rejects on failure so the composer can say so. */
   post: (parentId: string | null, body: string) => Promise<Comment>;
-  /** Moderators: removes a comment. Rejects on failure. */
+  /** Moderators: removes an entry. Rejects on failure. */
   remove: (commentId: string) => Promise<void>;
 }
 
 const NO_COMMENTS: Comment[] = [];
 
-export function useThread(subject: CommentSubject): ThreadResult {
-  const key = subjectKey(subject);
-  // `subject` is usually a fresh object each render; the key is its identity.
-  const stableSubject = useMemo(() => subjectFromKey(key), [key]);
-  const threadKey = KEYS.thread(key);
-  const thread = useQuery(threadKey, (signal) => blogsApi.listComments(stableSubject, signal));
+/** A blog's comments. */
+export function useThread(blogId: string): ThreadResult {
+  const threadKey = KEYS.thread(blogId);
+  const thread = useQuery(threadKey, (signal) => blogsApi.listComments(blogId, signal));
 
   const post = useCallback(
     async (parentId: string | null, body: string) => {
-      const comment = await blogsApi.createComment({ subject: stableSubject, parentId, body });
+      const comment = await blogsApi.createComment({ blogId, parentId, body });
       updateQueryData<Comment[]>(threadKey, (comments) => [...comments, comment]);
-      changeCounts(comment, 1);
+      changeCommentCount(blogId, 1);
       return comment;
     },
-    [stableSubject, threadKey],
+    [blogId, threadKey],
   );
 
   const remove = useCallback(
     async (commentId: string) => {
-      await blogsApi.deleteComment(stableSubject, commentId);
+      await blogsApi.deleteComment(blogId, commentId);
       const target = thread.data?.find((c) => c.id === commentId);
       // Like the API: a removed comment keeps no text or author. The thread drops it unless
       // live replies still hang from it.
@@ -176,9 +168,9 @@ export function useThread(subject: CommentSubject): ThreadResult {
           c.id === commentId ? { ...c, removed: true, body: null, author: null } : c,
         ),
       );
-      if (target && !target.removed) changeCounts(target, -1);
+      if (target && !target.removed) changeCommentCount(blogId, -1);
     },
-    [stableSubject, threadKey, thread.data],
+    [blogId, threadKey, thread.data],
   );
 
   return {
@@ -191,81 +183,12 @@ export function useThread(subject: CommentSubject): ThreadResult {
 }
 
 /** Keeps the counts shown on cards and pages in step with a comment added (+1) or removed (-1). */
-function changeCounts(comment: Comment, delta: 1 | -1): void {
-  if (comment.subject.kind === 'blog') {
-    const id = comment.subject.blogId;
-    const bump = (blog: Blog) =>
-      blog.id === id ? { ...blog, commentCount: blog.commentCount + delta } : blog;
-    updateQueryData<Blog | null>(KEYS.blog(id), (blog) => blog && bump(blog));
-    updateQueriesWhere<ListData<Blog>>(isFeedKey, (list) => ({
-      ...list,
-      items: list.items.map(bump),
-    }));
-    return;
-  }
-  const id = comment.subject.queryBlogId;
-  const bump = (queryBlog: QueryBlog) =>
-    queryBlog.id === id
-      ? {
-          ...queryBlog,
-          queryCount: queryBlog.queryCount + (comment.parentId === null ? delta : 0),
-          lastActivityAt: delta > 0 ? comment.createdAt : queryBlog.lastActivityAt,
-        }
-      : queryBlog;
-  updateQueryData<QueryBlog | null>(
-    KEYS.queryBlog(id),
-    (queryBlog) => queryBlog && bump(queryBlog),
-  );
-  updateQueryData<QueryBlog[]>(KEYS.queryBlogs, (list) => list.map(bump));
-}
-
-/* ------------------------------------------------------------ query blogs */
-
-export interface QueryBlogsResult {
-  queryBlogs: QueryBlog[];
-  status: 'loading' | 'ready' | 'error';
-  retry: () => void;
-}
-
-const NO_QUERY_BLOGS: QueryBlog[] = [];
-const fetchQueryBlogs = (signal: AbortSignal) => blogsApi.listQueryBlogs(signal);
-
-export function useQueryBlogs(): QueryBlogsResult {
-  const { data, status, retry } = useQuery(KEYS.queryBlogs, fetchQueryBlogs);
-  return { queryBlogs: data ?? NO_QUERY_BLOGS, status, retry };
-}
-
-/** A Query Blog; shown at once from the Query Blogs list when that is cached. */
-export function useQueryBlog(id: string): ItemResult<QueryBlog> {
-  const detail = toItem(
-    useQuery(KEYS.queryBlog(id), (signal) => blogsApi.getQueryBlog(id, signal)),
-  );
-  const listed = useQueryData(KEYS.queryBlogs, NO_QUERY_BLOGS).find((q) => q.id === id);
-  if (detail.status === 'loading' && listed) {
-    return { data: listed, status: 'ready', retry: detail.retry };
-  }
-  return detail;
-}
-
-/** Admins. Rejects on failure, e.g. 409 if the category has one. */
-export function useCreateQueryBlog(): (input: NewQueryBlogInput) => Promise<QueryBlog> {
-  return useCallback(async (input) => {
-    const queryBlog = await blogsApi.createQueryBlog(input);
-    setQueryData(KEYS.queryBlog(queryBlog.id), queryBlog);
-    setQueryData(KEYS.thread(subjectKey({ kind: 'query', queryBlogId: queryBlog.id })), []);
-    updateQueryData<QueryBlog[]>(KEYS.queryBlogs, (list) => [
-      queryBlog,
-      ...list.filter((q) => q.id !== queryBlog.id),
-    ]);
-    return queryBlog;
-  }, []);
-}
-
-/** Admins: removes a Query Blog (its category can then get a new one). Rejects on failure. */
-export function useDeleteQueryBlog(): (id: string, reason: string | null) => Promise<void> {
-  return useCallback(async (id, reason) => {
-    await blogsApi.deleteQueryBlog(id, reason);
-    setQueryData(KEYS.queryBlog(id), null);
-    updateQueryData<QueryBlog[]>(KEYS.queryBlogs, (list) => list.filter((q) => q.id !== id));
-  }, []);
+function changeCommentCount(blogId: string, delta: 1 | -1): void {
+  const bump = (blog: Blog) =>
+    blog.id === blogId ? { ...blog, commentCount: blog.commentCount + delta } : blog;
+  updateQueryData<Blog | null>(KEYS.blog(blogId), (blog) => blog && bump(blog));
+  updateQueriesWhere<ListData<Blog>>(isFeedKey, (list) => ({
+    ...list,
+    items: list.items.map(bump),
+  }));
 }

@@ -21,6 +21,7 @@ import { MyBlogs, MyComments } from '../features/blogs/components/mine/MyActivit
 import type { Me } from '../features/auth/types';
 import { MyCategoriesCard } from '../features/categoryRequests/components/MyCategoriesCard';
 import { NotificationsPanel } from '../features/notifications/components/NotificationsPanel';
+import { MyQueries } from '../features/queries/components/QueryActivity';
 import { MyReferrals } from '../features/referrals/components/MyReferrals';
 
 /**
@@ -192,6 +193,7 @@ export function AccountPage() {
             <div className="order-5 flex min-w-0 flex-col gap-6 lg:order-none">
               <MyBlogs />
               <MyComments />
+              <MyQueries />
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { sql, type ExpressionBuilder } from 'kysely';
-import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
+import { jsonArrayFrom } from 'kysely/helpers/postgres';
 
-import type { BlogType, Database, Db } from '../../db/schema.ts';
+import type { Database, Db } from '../../db/schema.ts';
 import { keysetBefore, type Cursor } from '../../lib/cursor.ts';
 import type { RichDoc } from '../../lib/richText.ts';
 import type { SearchCursor } from './blogs.schemas.ts';
@@ -49,11 +49,16 @@ function blogCard(eb: BlogRow) {
   ] as const;
 }
 
-function liveBlogs(db: Db, type: BlogType) {
+/**
+ * Live blogs with their author. Every blog read starts here or in selectBlogForWrite, and both
+ * skip the legacy query containers (type 'query') that 0018 copied into Queries and the contract step
+ * removes; the blog partial indexes (blogs_feed_idx, blogs_search_idx) carry the same predicate.
+ */
+function liveBlogs(db: Db) {
   return db
     .selectFrom('blogs as b')
     .innerJoin('users as author', 'author.user_id', 'b.user_id')
-    .where('b.type', '=', type)
+    .where('b.type', '=', 'discussion')
     .where('b.deleted_at', 'is', null);
 }
 
@@ -63,7 +68,7 @@ function liveBlogs(db: Db, type: BlogType) {
  * by the blogs_categories primary key (blog_id, cat_id).
  */
 function feedBlogs(db: Db, categoryIds: readonly string[]) {
-  const live = liveBlogs(db, 'discussion');
+  const live = liveBlogs(db);
   if (categoryIds.length === 0) return live;
   return live.where((eb) =>
     eb.exists(
@@ -125,81 +130,38 @@ export function selectFeedSearch(
     .execute();
 }
 
-export function selectDiscussionBlog(db: Db, blogId: string) {
-  return liveBlogs(db, 'discussion')
+export function selectBlog(db: Db, blogId: string) {
+  return liveBlogs(db)
     .select((eb) => [...blogCard(eb), 'b.body', 'b.content'])
     .where('b.blog_id', '=', blogId)
     .executeTakeFirst();
 }
 
-/** One author's live blogs of both types, newest first (blogs_author_idx). Fetches limit + 1. */
+/** One author's live blogs, newest first (blogs_author_idx). Fetches limit + 1. */
 export function selectAuthorBlogs(
   db: Db,
   authorId: string,
   page: { limit: number; cursor?: Cursor | undefined },
 ) {
-  const base = db
-    .selectFrom('blogs as b')
-    .innerJoin('users as author', 'author.user_id', 'b.user_id')
-    .where('b.user_id', '=', authorId)
-    .where('b.deleted_at', 'is', null);
+  const base = liveBlogs(db).where('b.user_id', '=', authorId);
   const query =
     page.cursor === undefined
       ? base
       : base.where(keysetBefore('b.created_at', 'b.blog_id', page.cursor));
   return query
-    .select((eb) => [...blogCard(eb), 'b.type'])
+    .select((eb) => blogCard(eb))
     .orderBy('b.created_at', 'desc')
     .orderBy('b.blog_id', 'desc')
     .limit(page.limit + 1)
     .execute();
 }
 
-/** Query Blogs, newest first (blogs_query_panel_idx). At most one per category. */
-export function selectQueryBlogs(db: Db, blogId?: string) {
-  const base = liveBlogs(db, 'query');
-  return (blogId === undefined ? base : base.where('b.blog_id', '=', blogId))
-    .select((eb) => [
-      'b.blog_id',
-      'b.title',
-      'b.body as description',
-      'b.created_at',
-      'author.user_id as author_id',
-      'author.name as author_name',
-      'author.occupation as author_occupation',
-      'author.avatar_key as author_avatar_key',
-      jsonObjectFrom(
-        eb
-          .selectFrom('blogs_categories as bc')
-          .innerJoin('categories as c', 'c.cat_id', 'bc.cat_id')
-          .select(['c.cat_id as id', 'c.cat_name as name', 'c.color'])
-          .whereRef('bc.blog_id', '=', 'b.blog_id'),
-      ).as('category'),
-      // Served by comments_top_level_idx.
-      eb
-        .selectFrom('comments as c')
-        .select(sql<number>`count(*)::int`.as('n'))
-        .whereRef('c.blog_id', '=', 'b.blog_id')
-        .where('c.parent_comment_id', 'is', null)
-        .where('c.deleted_at', 'is', null)
-        .as('query_count'),
-      sql<Date>`greatest(b.created_at, (
-        select max(c.created_at) from public.comments c
-        where c.blog_id = b.blog_id and c.deleted_at is null
-      ))`.as('last_activity_at'),
-    ])
-    .orderBy('b.created_at', 'desc')
-    .orderBy('b.blog_id', 'desc')
-    .execute();
-}
-
-/** What writes and moderation need to know about a live blog of either type. */
+/** What writes and moderation need to know about a live blog (never a legacy query container). */
 export function selectBlogForWrite(db: Db, blogId: string) {
   return db
     .selectFrom('blogs as b')
     .select([
       'b.blog_id',
-      'b.type',
       'b.title',
       'b.user_id',
       sql<string[]>`array(
@@ -207,6 +169,7 @@ export function selectBlogForWrite(db: Db, blogId: string) {
       )`.as('category_ids'),
     ])
     .where('b.blog_id', '=', blogId)
+    .where('b.type', '=', 'discussion')
     .where('b.deleted_at', 'is', null)
     .executeTakeFirst();
 }
@@ -215,7 +178,6 @@ export async function insertBlog(
   db: Db,
   values: {
     userId: string;
-    type: BlogType;
     title: string;
     body: string;
     content: RichDoc | null;
@@ -226,7 +188,6 @@ export async function insertBlog(
     .insertInto('blogs')
     .values({
       user_id: values.userId,
-      type: values.type,
       title: values.title,
       body: values.body,
       content: values.content && JSON.stringify(values.content),
@@ -241,8 +202,8 @@ export async function insertBlog(
 }
 
 /**
- * Soft delete, the one deletion mechanism for blogs of both types. Comments and category
- * links stay (so the history is auditable) and become unreachable with the blog.
+ * Soft delete. Comments and category links stay (so the history is auditable) and become
+ * unreachable with the blog.
  */
 export async function softDeleteBlog(db: Db, blogId: string, deletedBy: string): Promise<boolean> {
   const result = await db

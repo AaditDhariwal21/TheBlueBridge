@@ -4,19 +4,8 @@ import type { Db } from '../../db/schema.ts';
 import type { AvatarStorage } from '../../lib/avatarStorage.ts';
 import { parseInput } from '../../lib/validation.ts';
 import { viewerOf } from '../../middleware/authenticate.ts';
-import { adminReasonBody } from '../adminLog/adminLog.schemas.ts';
-import { createBlogBody, createQueryBlogBody, feedQuery, listFeedQuery } from './blogs.schemas.ts';
-import {
-  createBlog,
-  createQueryBlog,
-  deleteBlog,
-  deleteQueryBlog,
-  getBlog,
-  getQueryBlog,
-  listFeed,
-  listAuthorBlogs,
-  listQueryBlogs,
-} from './blogs.service.ts';
+import { createBlogBody, feedQuery, listFeedQuery } from './blogs.schemas.ts';
+import { createBlog, deleteBlog, getBlog, listAuthorBlogs, listFeed } from './blogs.service.ts';
 
 interface Deps {
   db: Db;
@@ -47,35 +36,6 @@ export function createBlogHandler({ db, avatars }: Deps): RequestHandler {
 export function deleteBlogHandler({ db }: Pick<Deps, 'db'>): ById {
   return async (req, res) => {
     await deleteBlog(db, viewerOf(req), req.params.blogId);
-    res.status(204).end();
-  };
-}
-
-export function listQueryBlogsHandler({ db, avatars }: Deps): RequestHandler {
-  return async (_req, res) => {
-    res.json({ queryBlogs: await listQueryBlogs(db, avatars.urlOf) });
-  };
-}
-
-export function getQueryBlogHandler({ db, avatars }: Deps): ById {
-  return async (req, res) => {
-    res.json({ queryBlog: await getQueryBlog(db, avatars.urlOf, req.params.blogId) });
-  };
-}
-
-export function createQueryBlogHandler({ db, avatars }: Deps): RequestHandler {
-  return async (req, res) => {
-    const input = parseInput(createQueryBlogBody, req.body);
-    const queryBlog = await createQueryBlog(db, avatars.urlOf, viewerOf(req), input);
-    res.status(201).json({ queryBlog });
-  };
-}
-
-/** Admins: body `{ reason? }`, recorded in the admin action log. */
-export function deleteQueryBlogHandler({ db }: Pick<Deps, 'db'>): ById {
-  return async (req, res) => {
-    const reason = parseInput(adminReasonBody, req.body);
-    await deleteQueryBlog(db, viewerOf(req), req.params.blogId, reason);
     res.status(204).end();
   };
 }

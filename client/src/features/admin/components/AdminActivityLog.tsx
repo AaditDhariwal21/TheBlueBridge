@@ -37,7 +37,7 @@ export function AdminActivityLog() {
             Activity log
           </h2>
           <p className="mt-1 text-sm text-text-muted">
-            Approvals, role changes and Query Blog changes. Entries can’t be edited or removed.
+            Approvals, role changes and query topic changes. Entries can’t be edited or removed.
           </p>
         </div>
         <SelectMenu
@@ -102,7 +102,8 @@ export function AdminActivityLog() {
 }
 
 function LogEntry({ entry }: { entry: AdminActionEntry }) {
-  const target = entry.target.type === 'blog' ? `“${entry.target.label}”` : entry.target.label;
+  const target =
+    entry.target.type === 'query_topic' ? `“${entry.target.label}”` : entry.target.label;
   return (
     <li className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
       <div className="min-w-0">

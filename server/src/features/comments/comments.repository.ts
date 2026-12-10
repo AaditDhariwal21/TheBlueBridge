@@ -81,59 +81,28 @@ export function selectComment(db: Db, commentId: string): Promise<ThreadRow | un
     .executeTakeFirst();
 }
 
-/** A live comment being replied to, and the top-level comment it hangs from. */
+/** A live comment being replied to. */
 export interface ReplyTarget {
   id: string;
   authorId: string;
-  /** The top-level comment of its thread (on a Query Blog: the query). */
-  rootId: string;
-  /** Null when that top-level comment was itself removed. */
-  rootAuthorId: string | null;
 }
 
-/**
- * The comment being replied to, if it is in this blog and not removed, plus the top-level
- * comment it hangs from (on a Query Blog, the query's author decides who may reply, and hears
- * about replies). Its author is `rootAuthorId`, null when that comment was itself removed.
- */
+/** The comment being replied to, if it is in this blog and not removed. */
 export async function findReplyTarget(
   db: Db,
   blogId: string,
   parentId: string,
 ): Promise<ReplyTarget | undefined> {
-  const { rows } = await sql<{
-    parent_live: boolean | null;
-    parent_author_id: string | null;
-    root_id: string | null;
-    root_author_id: string | null;
-  }>`
-    with recursive chain as (
-      select comment_id, parent_comment_id, user_id, deleted_at, 0 as depth
-      from public.comments
-      where comment_id = ${parentId} and blog_id = ${blogId}
-      union all
-      select c.comment_id, c.parent_comment_id, c.user_id, c.deleted_at, chain.depth + 1
-      from public.comments c
-      join chain on c.comment_id = chain.parent_comment_id
-      where chain.depth < 10000
-    )
-    select (select deleted_at is null from chain where depth = 0) as parent_live,
-           (select user_id from chain where depth = 0) as parent_author_id,
-           (select comment_id from chain where parent_comment_id is null) as root_id,
-           (select user_id from chain where parent_comment_id is null and deleted_at is null)
-             as root_author_id
-  `.execute(db);
-  const row = rows[0];
+  const row = await db
+    .selectFrom('comments')
+    .select(['comment_id', 'user_id'])
+    .where('comment_id', '=', parentId)
+    .where('blog_id', '=', blogId)
+    .where('deleted_at', 'is', null)
+    .executeTakeFirst();
   // A live comment always has its author (comments_scrubbed_deleted_check).
-  if (row?.parent_live !== true || row.parent_author_id === null || row.root_id === null) {
-    return undefined;
-  }
-  return {
-    id: parentId,
-    authorId: row.parent_author_id,
-    rootId: row.root_id,
-    rootAuthorId: row.root_author_id,
-  };
+  if (row?.user_id == null) return undefined;
+  return { id: row.comment_id, authorId: row.user_id };
 }
 
 export async function insertComment(
@@ -175,7 +144,7 @@ export async function softDeleteComment(
 
 /**
  * One author's live comments on live blogs, newest first (comments_author_idx),
- * with the blog each belongs to. Fetches limit + 1.
+ * with the blog each belongs to (never a legacy query container). Fetches limit + 1.
  */
 export function selectAuthorComments(
   db: Db,
@@ -187,6 +156,7 @@ export function selectAuthorComments(
     .innerJoin('blogs as b', 'b.blog_id', 'c.blog_id')
     .where('c.user_id', '=', authorId)
     .where('c.deleted_at', 'is', null)
+    .where('b.type', '=', 'discussion')
     .where('b.deleted_at', 'is', null);
   const query =
     page.cursor === undefined
@@ -202,7 +172,6 @@ export function selectAuthorComments(
       sql<string>`c.created_at::text`.as('created_at_key'),
       'b.blog_id',
       'b.title as blog_title',
-      'b.type as blog_type',
     ])
     .orderBy('c.created_at', 'desc')
     .orderBy('c.comment_id', 'desc')

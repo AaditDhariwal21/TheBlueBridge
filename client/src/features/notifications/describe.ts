@@ -1,12 +1,14 @@
 import { categoryRequestsPath, pendingMembersPath } from '../admin/paths';
 import { accountSectionPath } from '../auth/paths';
-import { blogPath, commentDomId, CONVERSATION_ID, queryBlogPath } from '../blogs/lib/paths';
+import { blogPath, commentDomId, CONVERSATION_ID } from '../blogs/lib/paths';
 import { plural } from '../blogs/lib/text';
+import { queriesPath, queryPath } from '../queries/lib/paths';
 import type { NotificationItem } from './types';
 
 /**
  * What a notification says, and where it leads (null: nowhere, the target is gone). `title`, when
- * there is one, is the blog it is about: it ends the sentence and is shown emphasised.
+ * there is one, is what it is about (a blog's title, a topic's category): it ends the sentence
+ * and is shown emphasised.
  */
 export interface NotificationView {
   text: string;
@@ -15,28 +17,28 @@ export interface NotificationView {
 }
 
 /**
- * The words and the link for one notification, built from its type, count and target title.
- * Comment text is never shown (the API never sends it). A removed target keeps the sentence
- * without its title, and no link.
+ * The words and the link for one notification, built from its type, count and target. The text
+ * of comments, queries and replies is never shown (the API never sends it). A removed target
+ * keeps the sentence without its title, and no link.
  */
 export function describeNotification(n: NotificationItem): NotificationView {
   const { count, target } = n;
-  const title = target?.blogTitle ?? null;
-  /** "3 new comments on" + title, or the whole sentence when the blog is gone. */
-  const about = (lead: string, gone: string) =>
+  const blog = target?.kind === 'blog' ? target : null;
+  const topic = target?.kind === 'topic' ? target : null;
+  const query = target?.kind === 'query' ? target : null;
+  /** "3 new comments on" + title, or the whole sentence when the target is gone. */
+  const about = (lead: string, title: string | undefined, gone: string) =>
     title ? { text: `${lead} `, title } : { text: `${lead} ${gone}`, title: null };
-  const blogLink = (hash: string | null) => {
-    if (!target) return null;
-    const page =
-      target.blogType === 'query' ? queryBlogPath(target.blogId) : blogPath(target.blogId);
-    return hash ? `${page}#${hash}` : page;
-  };
+  const blogLink = (hash: string) => blog && `${blogPath(blog.blogId)}#${hash}`;
+  const queryGone = 'a query that’s no longer available';
+  const topicGone = 'a topic that’s no longer available';
 
   switch (n.type) {
     case 'blog_comment':
       return {
         ...about(
           `${plural(count, 'new comment', 'new comments')} on`,
+          blog?.blogTitle,
           'your blog, which is no longer available',
         ),
         to: blogLink(CONVERSATION_ID),
@@ -45,25 +47,50 @@ export function describeNotification(n: NotificationItem): NotificationView {
       return {
         ...about(
           `${plural(count, 'new reply', 'new replies')} to your comment on`,
+          blog?.blogTitle,
           'a blog that’s no longer available',
         ),
-        to: target?.commentId ? blogLink(commentDomId(target.commentId)) : null,
-      };
-    case 'query_reply':
-      return {
-        ...about(
-          `${plural(count, 'new reply', 'new replies')} to your query in`,
-          'a Query Blog that’s no longer available',
-        ),
-        to: target?.commentId ? blogLink(commentDomId(target.commentId)) : null,
+        to: blog?.commentId ? blogLink(commentDomId(blog.commentId)) : null,
       };
     case 'new_query':
       return {
         ...about(
           `${plural(count, 'new query', 'new queries')} in`,
-          'a Query Blog that’s no longer available',
+          topic?.category.name,
+          topicGone,
         ),
-        to: blogLink(null),
+        to: topic && queriesPath({ tab: 'public', topicId: topic.topicId }),
+      };
+    case 'new_private_query':
+      return {
+        ...about(
+          `${plural(count, 'new private query', 'new private queries')} in`,
+          topic?.category.name,
+          topicGone,
+        ),
+        to: topic && queriesPath({ tab: 'private', topicId: topic.topicId, status: 'unanswered' }),
+      };
+    case 'query_reply':
+      return {
+        ...about(
+          `${plural(count, 'new answer', 'new answers')} to your ${
+            query?.visibility === 'private' ? 'private ' : ''
+          }query in`,
+          query?.category.name,
+          queryGone,
+        ),
+        to: query && `${queryPath(query.queryId)}#${CONVERSATION_ID}`,
+      };
+    case 'answer_reply':
+      return {
+        ...about(
+          `${plural(count, 'new reply', 'new replies')} to you in a ${
+            query?.visibility === 'private' ? 'private ' : ''
+          }query in`,
+          query?.category.name,
+          queryGone,
+        ),
+        to: query?.replyId ? `${queryPath(query.queryId)}#${commentDomId(query.replyId)}` : null,
       };
     case 'application_approved':
       return {
@@ -105,6 +132,9 @@ export function describeNotification(n: NotificationItem): NotificationView {
         title: null,
         to: categoryRequestsPath,
       };
+    default:
+      // A kind this version doesn't know yet (a newer API): say something rather than fail.
+      return { text: 'You have a new notification.', title: null, to: null };
   }
 }
 
@@ -117,8 +147,10 @@ export function unreadSummary(count: number): string {
 export const NOTIFICATION_LABELS: Record<NotificationItem['type'], string> = {
   blog_comment: 'Comments',
   comment_reply: 'Replies',
-  query_reply: 'Answers',
   new_query: 'New queries',
+  new_private_query: 'Private queries',
+  query_reply: 'Answers',
+  answer_reply: 'Replies',
   application_approved: 'Your profile',
   application_rejected: 'Your profile',
   promoted: 'Your role',

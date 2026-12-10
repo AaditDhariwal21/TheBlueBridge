@@ -8,8 +8,9 @@ import { plural } from '../../lib/text';
 import type { Blog } from '../../model/types';
 import { FEED_SEARCH_RULES } from '../../model/validation';
 import { useFeed, useFeedSearch } from '../../state/hooks';
+import { FeedCardSkeleton } from '../shared/FeedCard';
 import { PenIcon, SearchIcon } from '../shared/Icons';
-import { BlogCard, BlogCardSkeleton } from './BlogCard';
+import { BlogCard } from './BlogCard';
 import { CategoryChips } from './CategoryChips';
 
 /** Start fetching the next page well before the user reaches the end. */
@@ -245,7 +246,7 @@ function FeedList({
       {skeletons > 0 && (
         <div className={cn('flex flex-col gap-5', blogs.length > 0 && 'mt-5')}>
           {Array.from({ length: skeletons }, (_, i) => (
-            <BlogCardSkeleton key={i} />
+            <FeedCardSkeleton key={i} />
           ))}
         </div>
       )}

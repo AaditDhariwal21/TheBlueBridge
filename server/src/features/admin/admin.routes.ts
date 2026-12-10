@@ -5,7 +5,6 @@ import type { AvatarStorage } from '../../lib/avatarStorage.ts';
 import { requireAdmin } from '../../middleware/authenticate.ts';
 import { adminRateLimit } from '../../middleware/rateLimits.ts';
 import { listAdminActionsHandler } from '../adminLog/adminLog.handlers.ts';
-import { createQueryBlogHandler, deleteQueryBlogHandler } from '../blogs/blogs.handlers.ts';
 import {
   approveRequestHandler,
   listRequestsHandler,
@@ -21,12 +20,13 @@ import {
   promoteMemberHandler,
   rejectMemberHandler,
 } from '../members/members.handlers.ts';
+import { removeTopicHandler, startTopicHandler } from '../queries/queries.handlers.ts';
 
 /**
  * Mounted at /admin: the admin panel's API. Every request, to any path here, must carry a
  * valid token (401), stay within the per-admin rate limit (429) and belong to an approved
  * admin (403), in that order. The handlers belong to the features that own the data.
- * Query Blogs are listed by the public GET /query-blogs (at most one per category).
+ * Topics of Queries are listed by the public GET /query-topics (at most one live per category).
  */
 export function adminRoutes(deps: {
   db: Db;
@@ -50,8 +50,8 @@ export function adminRoutes(deps: {
   router.post('/category-requests/:requestId/approve', approveRequestHandler(deps));
   router.post('/category-requests/:requestId/reject', rejectRequestHandler(deps));
 
-  router.post('/query-blogs', createQueryBlogHandler(deps));
-  router.delete('/query-blogs/:blogId', deleteQueryBlogHandler(deps));
+  router.post('/query-topics', startTopicHandler(deps));
+  router.delete('/query-topics/:topicId', removeTopicHandler(deps));
 
   router.get('/action-logs', listAdminActionsHandler(deps));
   return router;

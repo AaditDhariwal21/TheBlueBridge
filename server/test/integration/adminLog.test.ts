@@ -4,9 +4,9 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { sql } from 'kysely';
 
 import type { Db } from '../../src/db/schema.ts';
-import { logAdminAction } from '../../src/features/adminLog/adminLog.service.ts';
-import { deleteQueryBlog } from '../../src/features/blogs/blogs.service.ts';
+import { listAdminActions, logAdminAction } from '../../src/features/adminLog/adminLog.service.ts';
 import { approveMember, rejectMember } from '../../src/features/members/members.service.ts';
+import { removeTopic } from '../../src/features/queries/queries.service.ts';
 import type { Viewer } from '../../src/middleware/authenticate.ts';
 import {
   createTestDatabase,
@@ -16,7 +16,7 @@ import {
   waitUntil,
   type TestDatabase,
 } from '../support/database.ts';
-import { categoryId, insertBlog, insertUser, type TestUser } from '../support/fixtures.ts';
+import { categoryId, insertTopic, insertUser, type TestUser } from '../support/fixtures.ts';
 import { serviceDeps } from '../support/testApp.ts';
 
 /** The admin action log's guarantees, checked against the database itself. */
@@ -98,6 +98,11 @@ describe('admin action log', { skip: skipWithoutDatabase }, () => {
       const cases: [Record<string, unknown>, string][] = [
         [{ ...valid, action: 'member_suspended' }, 'admin_action_logs_action_check'],
         [{ ...valid, targetType: 'blog' }, 'admin_action_logs_target_type_check'],
+        [{ ...valid, targetType: 'query_topic' }, 'admin_action_logs_target_type_check'],
+        [
+          { ...valid, action: 'query_topic_created', targetType: 'blog' },
+          'admin_action_logs_target_type_check',
+        ],
         [{ ...valid, label: '' }, 'admin_action_logs_target_label_check'],
         [{ ...valid, reason: 'x'.repeat(501) }, 'admin_action_logs_reason_check'],
         [{ ...valid, reason: ' padded ' }, 'admin_action_logs_reason_check'],
@@ -106,24 +111,43 @@ describe('admin action log', { skip: skipWithoutDatabase }, () => {
         assert.equal((await pgError(insert(values))).constraint, constraint);
       }
       await insert(valid);
+      await insert({ ...valid, action: 'query_topic_deleted', targetType: 'query_topic' });
+    });
+
+    it('reads entries written before Queries had topics under the current names', async () => {
+      // Append-only: entries from before 0018 keep their stored names; nothing rewrites them.
+      const topicId = crypto.randomUUID();
+      await sql`insert into public.admin_action_logs (admin_id, action, target_type, target_id, target_label)
+                values (${admin.id}, 'query_blog_created', 'blog', ${topicId}, 'Tech questions'),
+                       (${admin.id}, 'query_blog_deleted', 'blog', ${topicId}, 'Tech questions')`.execute(
+        t.db,
+      );
+      const { entries } = await listAdminActions(t.db, { limit: 10 });
+      assert.deepEqual(entries.map((e) => [e.action, e.target.type, e.target.id]).sort(), [
+        ['query_topic_created', 'query_topic', topicId],
+        ['query_topic_deleted', 'query_topic', topicId],
+      ]);
+      const filtered = await listAdminActions(t.db, { limit: 10, action: 'query_topic_deleted' });
+      assert.deepEqual(
+        filtered.entries.map((e) => e.action),
+        ['query_topic_deleted'],
+      );
     });
 
     it('keeps an entry readable after its target is removed: no foreign key on the target', async () => {
-      const author = await insertUser(t.db);
-      const blogId = await insertBlog(t.db, {
-        authorId: author.id,
-        type: 'query',
-        categoryIds: [await categoryId(t.db, 'Tech')],
+      const topicId = await insertTopic(t.db, {
+        categoryId: await categoryId(t.db, 'Tech'),
+        createdBy: admin.id,
         title: 'Tech questions',
       });
-      await deleteQueryBlog(t.db, viewer, blogId, null);
+      await removeTopic(t.db, viewer, topicId, null);
       // Even a hard delete of the target leaves the entry and its label.
-      await t.db.deleteFrom('blogs').where('blog_id', '=', blogId).execute();
+      await t.db.deleteFrom('query_topics').where('topic_id', '=', topicId).execute();
       const entry = await t.db
         .selectFrom('admin_action_logs')
         .select(['target_id', 'target_label'])
         .executeTakeFirstOrThrow();
-      assert.deepEqual(entry, { target_id: blogId, target_label: 'Tech questions' });
+      assert.deepEqual(entry, { target_id: topicId, target_label: 'Tech questions' });
     });
   });
 
@@ -158,20 +182,18 @@ describe('admin action log', { skip: skipWithoutDatabase }, () => {
       }
     });
 
-    it('rolls a Query Blog removal back when its entry cannot be written', async () => {
-      const author = await insertUser(t.db);
-      const blogId = await insertBlog(t.db, {
-        authorId: author.id,
-        type: 'query',
-        categoryIds: [await categoryId(t.db, 'Legal')],
+    it('rolls a topic removal back when its entry cannot be written', async () => {
+      const topicId = await insertTopic(t.db, {
+        categoryId: await categoryId(t.db, 'Legal'),
+        createdBy: admin.id,
       });
-      const error = await pgError(deleteQueryBlog(t.db, viewer, blogId, TOO_LONG));
+      const error = await pgError(removeTopic(t.db, viewer, topicId, TOO_LONG));
       assert.equal(error.constraint, 'admin_action_logs_reason_check');
 
       const row = await t.db
-        .selectFrom('blogs')
+        .selectFrom('query_topics')
         .select('deleted_at')
-        .where('blog_id', '=', blogId)
+        .where('topic_id', '=', topicId)
         .executeTakeFirstOrThrow();
       assert.equal(row.deleted_at, null);
       assert.equal(await entryCount(), 0);

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { sql } from 'kysely';
 
-import type { BlogType, Db, UserRole, UserStatus } from '../../src/db/schema.ts';
+import type { Db, QueryVisibility, UserRole, UserStatus } from '../../src/db/schema.ts';
 import { generateReferralCode } from '../../src/lib/referralCode.ts';
 
 export interface TestUser {
@@ -83,7 +83,6 @@ export async function insertBlog(
   db: Db,
   options: {
     authorId: string;
-    type?: BlogType;
     categoryIds: string[];
     title?: string;
     body?: string;
@@ -96,7 +95,6 @@ export async function insertBlog(
       .insertInto('blogs')
       .values({
         user_id: options.authorId,
-        type: options.type ?? 'discussion',
         title: options.title ?? 'A title',
         body: options.body ?? 'A body',
         ...(options.createdAt && {
@@ -128,6 +126,83 @@ export async function insertComment(
     .returning('comment_id')
     .executeTakeFirstOrThrow();
   return comment_id;
+}
+
+/**
+ * A query container as the API wrote them before migration 0018 (blogs.type = 'query', one
+ * category, its queries as comments), for the expand-contract tests. The blog and its category
+ * link go in one transaction: their rules are checked at commit.
+ */
+export async function insertLegacyQueryContainer(
+  db: Db,
+  options: { authorId: string; categoryId: string; title?: string; body?: string },
+): Promise<string> {
+  return db.transaction().execute(async (trx) => {
+    const { rows } = await sql<{ blog_id: string }>`
+      insert into public.blogs (user_id, type, title, body)
+      values (${options.authorId}, 'query', ${options.title ?? 'Ask our ambassadors'},
+              ${options.body ?? 'Questions welcome here.'})
+      returning blog_id`.execute(trx);
+    const blogId = rows[0]?.blog_id;
+    if (blogId === undefined) throw new Error('legacy query container not created');
+    await trx
+      .insertInto('blogs_categories')
+      .values({ blog_id: blogId, cat_id: options.categoryId })
+      .execute();
+    return blogId;
+  });
+}
+
+/** A live topic of Queries in a category (one live per category). */
+export async function insertTopic(
+  db: Db,
+  options: { categoryId: string; createdBy: string; title?: string },
+): Promise<string> {
+  const { topic_id } = await db
+    .insertInto('query_topics')
+    .values({
+      cat_id: options.categoryId,
+      title: options.title ?? 'Ask our ambassadors',
+      description: 'Questions welcome here.',
+      created_by: options.createdBy,
+    })
+    .returning('topic_id')
+    .executeTakeFirstOrThrow();
+  return topic_id;
+}
+
+export async function insertQuery(
+  db: Db,
+  options: { topicId: string; authorId: string; visibility: QueryVisibility; body?: string },
+): Promise<string> {
+  const { query_id } = await db
+    .insertInto('queries')
+    .values({
+      topic_id: options.topicId,
+      user_id: options.authorId,
+      visibility: options.visibility,
+      body: options.body ?? 'A query',
+    })
+    .returning('query_id')
+    .executeTakeFirstOrThrow();
+  return query_id;
+}
+
+export async function insertReply(
+  db: Db,
+  options: { queryId: string; authorId: string; parentId?: string },
+): Promise<string> {
+  const { reply_id } = await db
+    .insertInto('query_replies')
+    .values({
+      query_id: options.queryId,
+      parent_reply_id: options.parentId ?? null,
+      user_id: options.authorId,
+      body: 'A reply',
+    })
+    .returning('reply_id')
+    .executeTakeFirstOrThrow();
+  return reply_id;
 }
 
 /**

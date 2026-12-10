@@ -1,13 +1,12 @@
 import type { Ref } from 'react';
 
-import { Avatar } from '../../../../components/ui/Avatar';
-import { Skeleton } from '../../../../components/ui/Skeleton';
-import { formatDate, formatFull } from '../../lib/time';
 import { keepDashTogether, toParagraphs } from '../../lib/text';
 import type { Blog } from '../../model/types';
 import { CategoryChip } from '../shared/CategoryChip';
 import { ClockIcon } from '../shared/Icons';
 import { ShareButton } from '../shared/ShareButton';
+import { ARTICLE_BODY } from './articleBody';
+import { ArticleHeader } from './ArticleHeader';
 import { RichText } from './RichText';
 
 /**
@@ -18,33 +17,18 @@ import { RichText } from './RichText';
 export function BlogArticle({ blog, ref }: { blog: Blog; ref?: Ref<HTMLElement> }) {
   return (
     <article ref={ref} aria-labelledby="page-title">
-      <header>
-        <h1
-          id="page-title"
-          className="text-h1 font-semibold tracking-tight text-pretty wrap-break-word text-primary motion-safe:animate-rise"
-        >
-          {keepDashTogether(blog.title)}
-        </h1>
-
-        <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3">
-          <Avatar user={blog.author} size="xl" />
-          <div className="min-w-48 flex-1">
-            <p className="truncate font-medium text-text">{blog.author.name}</p>
-            <p className="truncate text-sm text-text-muted">{blog.author.profession}</p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-text-muted">
-              <time dateTime={blog.createdAt} title={formatFull(blog.createdAt)}>
-                {formatDate(blog.createdAt)}
-              </time>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1.5">
-                <ClockIcon />
-                {blog.readTimeMinutes} min read
-              </span>
-            </p>
-          </div>
-          <ShareButton blogId={blog.id} />
-        </div>
-
+      <ArticleHeader
+        title={keepDashTogether(blog.title)}
+        author={blog.author}
+        createdAt={blog.createdAt}
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            <ClockIcon />
+            {blog.readTimeMinutes} min read
+          </span>
+        }
+        action={<ShareButton blogId={blog.id} />}
+      >
         {blog.categories.length > 0 && (
           <ul aria-label="Categories" className="mt-5 flex flex-wrap gap-2">
             {blog.categories.map((category) => (
@@ -54,9 +38,9 @@ export function BlogArticle({ blog, ref }: { blog: Blog; ref?: Ref<HTMLElement> 
             ))}
           </ul>
         )}
-      </header>
+      </ArticleHeader>
 
-      <div className="mt-8 border-t border-border pt-8 sm:mt-10 sm:pt-10">
+      <div className={ARTICLE_BODY}>
         {blog.content ? (
           <RichText doc={blog.content} className="text-reading" />
         ) : (
@@ -74,30 +58,5 @@ export function BlogArticle({ blog, ref }: { blog: Blog; ref?: Ref<HTMLElement> 
         <span className="size-1.5 rounded-full bg-accent-2-soft" />
       </div>
     </article>
-  );
-}
-
-export function BlogArticleSkeleton() {
-  return (
-    <div aria-busy="true">
-      <span className="sr-only">Loading blog…</span>
-      <Skeleton className="h-10 w-11/12" />
-      <Skeleton className="mt-3 h-10 w-2/3" />
-      <div className="mt-7 flex items-center gap-4">
-        <Skeleton className="size-14 shrink-0 rounded-full" />
-        <div className="flex-1">
-          <Skeleton className="h-3.5 w-36" />
-          <Skeleton className="mt-2 h-3 w-28" />
-          <Skeleton className="mt-2 h-3 w-40" />
-        </div>
-      </div>
-      <div className="mt-8 border-t border-border pt-8 sm:mt-10 sm:pt-10">
-        <div className="space-y-3">
-          {['w-full', 'w-full', 'w-11/12', 'w-full', 'w-3/4'].map((w, i) => (
-            <Skeleton key={i} className={`h-4 ${w}`} />
-          ))}
-        </div>
-      </div>
-    </div>
   );
 }

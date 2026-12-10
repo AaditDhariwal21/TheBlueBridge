@@ -3,7 +3,12 @@ import { after, before, describe, it } from 'node:test';
 
 import type { BlogDto } from '../../src/features/blogs/blogs.service.ts';
 import { createTestDatabase, skipWithoutDatabase, type TestDatabase } from '../support/database.ts';
-import { categoryId, insertBlog, insertUser } from '../support/fixtures.ts';
+import {
+  categoryId,
+  insertBlog,
+  insertLegacyQueryContainer,
+  insertUser,
+} from '../support/fixtures.ts';
 import { startTestApp, type TestApp, type TestResponse } from '../support/testApp.ts';
 
 interface FeedPage {
@@ -28,13 +33,7 @@ describe('Feed search and category filter', { skip: skipWithoutDatabase }, () =>
     };
     const author = await insertUser(t.db);
     let minute = 0;
-    const blog = async (
-      key: string,
-      title: string,
-      body: string,
-      categoryIds: string[],
-      extra: { type?: 'query' } = {},
-    ) => {
+    const blog = async (key: string, title: string, body: string, categoryIds: string[]) => {
       minute += 1;
       id[key] = await insertBlog(t.db, {
         authorId: author.id,
@@ -42,7 +41,6 @@ describe('Feed search and category filter', { skip: skipWithoutDatabase }, () =>
         body,
         categoryIds,
         createdAt: new Date(Date.UTC(2026, 0, 1, 9, minute)),
-        ...extra,
       });
     };
     // Oldest first.
@@ -54,8 +52,12 @@ describe('Feed search and category filter', { skip: skipWithoutDatabase }, () =>
     ]);
     await blog('legal', 'Property papers', 'What to check before you sign.', [cat.legal]);
     await blog('hindi', 'महिला उद्यमी', 'उद्यमिता के बारे में।', [cat.health]);
-    await blog('query', 'Women questions', 'A Query Blog about women.', [cat.health], {
-      type: 'query',
+    // A pre-0018 query container, kept until the contract step: never part of the Feed.
+    id.legacyQuery = await insertLegacyQueryContainer(t.db, {
+      authorId: author.id,
+      categoryId: cat.health,
+      title: 'Women questions',
+      body: 'Questions about women.',
     });
     await blog('removed', 'Women removed', 'This one was removed.', [cat.tech]);
     await t.db
@@ -86,9 +88,9 @@ describe('Feed search and category filter', { skip: skipWithoutDatabase }, () =>
     assert.deepEqual(await ids('q=महिला'), [id.hindi]);
   });
 
-  it('never searches Query Blogs or removed blogs', async () => {
+  it('never searches legacy query containers or removed blogs', async () => {
     const found = await ids('q=women');
-    assert.ok(!found.includes(id.query ?? '') && !found.includes(id.removed ?? ''));
+    assert.ok(!found.includes(id.legacyQuery ?? '') && !found.includes(id.removed ?? ''));
   });
 
   it('answers odd input without errors', async () => {
@@ -129,7 +131,7 @@ describe('Feed search and category filter', { skip: skipWithoutDatabase }, () =>
       id.investing,
       id.womenInTitle,
     ]);
-    // A Query Blog's category does not bring the Query Blog in.
+    // A legacy query container's category does not bring it in.
     assert.deepEqual(await ids(`categories=${cat.health}`), [id.hindi]);
   });
 

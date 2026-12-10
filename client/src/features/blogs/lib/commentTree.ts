@@ -9,7 +9,7 @@ export interface CommentNode {
 }
 
 export interface CommentTree {
-  /** Top-level comments, newest first (the composer sits above them). */
+  /** Top-level comments, newest first (the composer sits above them) or oldest first. */
   roots: CommentNode[];
   byId: ReadonlyMap<string, CommentNode>;
 }
@@ -22,7 +22,10 @@ const byTimeAsc = (a: CommentNode, b: CommentNode) =>
  * are promoted to top level rather than dropped. A removed comment is kept
  * (as a placeholder) only while it still has replies to hold together.
  */
-export function buildCommentTree(comments: readonly Comment[]): CommentTree {
+export function buildCommentTree(
+  comments: readonly Comment[],
+  order: 'newest' | 'oldest' = 'newest',
+): CommentTree {
   const byId = new Map<string, CommentNode>();
   for (const comment of comments) {
     byId.set(comment.id, { comment, children: [], descendantCount: 0 });
@@ -49,7 +52,7 @@ export function buildCommentTree(comments: readonly Comment[]): CommentTree {
     });
   const visible = prune(roots);
   visible.forEach(finalise);
-  visible.sort((a, b) => byTimeAsc(b, a));
+  visible.sort((a, b) => (order === 'newest' ? byTimeAsc(b, a) : byTimeAsc(a, b)));
 
   return { roots: visible, byId };
 }

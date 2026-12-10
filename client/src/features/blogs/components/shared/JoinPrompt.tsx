@@ -10,17 +10,15 @@ const LINK =
 interface JoinPromptProps {
   /** What the viewer can't do yet, e.g. "comment" or "write a blog". */
   action: string;
-  /** `panel` replaces a composer; `inline` replaces a button in a header. */
-  variant?: 'panel' | 'inline';
   className?: string;
 }
 
 /**
- * Shown where a composer or a "Write" button would be, for people who can't
+ * Shown where a composer would be, for people who can't
  * post yet: signed-out visitors, and accounts that aren't approved. Approved
  * members never see it.
  */
-export function JoinPrompt({ action, variant = 'panel', className }: JoinPromptProps) {
+export function JoinPrompt({ action, className }: JoinPromptProps) {
   const { state } = useAuth();
   const { pathname, search } = useLocation();
   if (state.status === 'loading') return null;
@@ -45,16 +43,10 @@ export function JoinPrompt({ action, variant = 'panel', className }: JoinPromptP
         <Link to={signInPathFor(pathname + search)} className={LINK}>
           Sign in
         </Link>{' '}
-        to {action}.
-        {variant === 'panel' && (
-          <>
-            {' '}
-            Have an invitation?{' '}
-            <Link to={AUTH_PATHS.signUp} className={LINK}>
-              Create your account
-            </Link>
-          </>
-        )}
+        to {action}. Have an invitation?{' '}
+        <Link to={AUTH_PATHS.signUp} className={LINK}>
+          Create your account
+        </Link>
       </>
     );
   }
@@ -62,8 +54,7 @@ export function JoinPrompt({ action, variant = 'panel', className }: JoinPromptP
   return (
     <p
       className={cn(
-        'text-sm text-text-muted',
-        variant === 'panel' && 'border border-dashed border-border bg-surface px-4 py-4',
+        'border border-dashed border-border bg-surface px-4 py-4 text-sm text-text-muted',
         className,
       )}
     >

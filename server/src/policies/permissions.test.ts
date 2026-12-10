@@ -3,23 +3,27 @@ import { describe, it } from 'node:test';
 
 import { USER_STATUSES, type UserRole, type UserStatus } from '../db/schema.ts';
 import {
+  canAskQuery,
   canChangeAvatar,
   canComment,
-  canCreateQueryBlog,
-  canDeleteQueryBlog,
   canDemoteToMember,
   canModerate,
-  canPostQuery,
+  canModerateQuery,
   canPromoteToAmbassador,
   canReapply,
-  canReplyUnderQuery,
+  canRemoveQueryTopic,
+  canReplyToQuery,
   canRequestCategoryChange,
   canReviewApplication,
   canReviewCategoryRequest,
+  canStartQueryTopic,
   canUseAdminPanel,
+  canViewQuery,
   canWriteBlog,
   isApproved,
+  privateQueryAudience,
   seesAdminQueues,
+  type QueryAccess,
   type ScopedActor,
 } from './permissions.ts';
 
@@ -53,7 +57,7 @@ describe('isApproved', () => {
 });
 
 describe('participation (blogs, comments, queries)', () => {
-  const checks = { canWriteBlog, canComment, canPostQuery };
+  const checks = { canWriteBlog, canComment, canAskQuery };
 
   for (const [name, check] of Object.entries(checks)) {
     it(`${name}: every approved role may`, () => {
@@ -75,41 +79,149 @@ describe('participation (blogs, comments, queries)', () => {
   }
 });
 
-describe('canReplyUnderQuery', () => {
-  const techQuery = { authorId: 'someone-else', categoryId: TECH };
+/**
+ * The access matrix for queries: every kind of person against a public and a private query in
+ * the Tech topic, asked by AUTHOR. Columns: view, reply (answer or follow-up), moderate.
+ */
+describe('query access matrix', () => {
+  const AUTHOR = 'author';
+  const query = (visibility: QueryAccess['visibility']): QueryAccess => ({
+    authorId: AUTHOR,
+    categoryId: TECH,
+    visibility,
+  });
+  type Row = [view: boolean, reply: boolean, moderate: boolean];
+  const cases: { who: string; actor: ScopedActor | null; public: Row; private: Row }[] = [
+    { who: 'visitor', actor: null, public: [false, false, false], private: [false, false, false] },
+    {
+      who: 'pending member',
+      actor: actor('member', { status: 'pending' }),
+      public: [true, false, false],
+      private: [false, false, false],
+    },
+    { who: 'member', actor: member, public: [true, false, false], private: [false, false, false] },
+    {
+      who: 'author (member)',
+      actor: actor('member', { id: AUTHOR }),
+      public: [true, true, false],
+      private: [true, true, false],
+    },
+    {
+      who: 'suspended author',
+      actor: actor('member', { id: AUTHOR, status: 'suspended' }),
+      public: [true, false, false],
+      private: [true, false, false],
+    },
+    {
+      who: 'ambassador of the topic',
+      actor: actor('ambassador', { categoryIds: [TECH] }),
+      public: [true, true, true],
+      private: [true, true, true],
+    },
+    {
+      who: 'ambassador of another topic',
+      actor: actor('ambassador', { categoryIds: [LEGAL] }),
+      public: [true, false, false],
+      private: [false, false, false],
+    },
+    {
+      who: 'ambassador of another topic, who asked it',
+      actor: actor('ambassador', { id: AUTHOR, categoryIds: [LEGAL] }),
+      public: [true, true, false],
+      private: [true, true, false],
+    },
+    {
+      who: 'ambassador with no categories',
+      actor: actor('ambassador'),
+      public: [true, false, false],
+      private: [false, false, false],
+    },
+    ...NOT_APPROVED.map((status) => ({
+      who: `${status} ambassador of the topic`,
+      actor: actor('ambassador', { status, categoryIds: [TECH] }),
+      public: [true, false, false] as Row,
+      private: [false, false, false] as Row,
+    })),
+    { who: 'admin', actor: admin, public: [true, true, true], private: [true, true, true] },
+    ...NOT_APPROVED.map((status) => ({
+      who: `${status} admin`,
+      actor: actor('admin', { status }),
+      public: [true, false, false] as Row,
+      private: [false, false, false] as Row,
+    })),
+  ];
 
-  it('lets a member reply only under their own query', () => {
-    assert.equal(canReplyUnderQuery(member, techQuery), false);
-    assert.equal(canReplyUnderQuery(member, { ...techQuery, authorId: member.id }), true);
+  for (const c of cases) {
+    for (const visibility of ['public', 'private'] as const) {
+      it(`${c.who} / ${visibility} query`, () => {
+        const q = query(visibility);
+        assert.deepEqual(
+          [canViewQuery(c.actor, q), canReplyToQuery(c.actor, q), canModerateQuery(c.actor, q)],
+          c[visibility],
+        );
+      });
+    }
+  }
+});
+
+describe('privateQueryAudience', () => {
+  it('gives approved admins every private query', () => {
+    assert.deepEqual(privateQueryAudience(admin), { kind: 'all' });
   });
 
-  it('lets an ambassador answer in their own categories only', () => {
-    assert.equal(canReplyUnderQuery(ambassador, techQuery), true);
-    assert.equal(canReplyUnderQuery(ambassador, { ...techQuery, categoryId: LEGAL }), false);
+  it('gives an approved ambassador her own and those in her categories', () => {
+    assert.deepEqual(privateQueryAudience(ambassador), {
+      kind: 'scoped',
+      authorId: ambassador.id,
+      categoryIds: [TECH, FINANCE],
+    });
   });
 
-  it('lets an ambassador reply under their own query outside their categories', () => {
-    const ownLegalQuery = { authorId: ambassador.id, categoryId: LEGAL };
-    assert.equal(canReplyUnderQuery(ambassador, ownLegalQuery), true);
+  it('gives members, and every account that is not approved, only their own', () => {
+    assert.deepEqual(privateQueryAudience(member), {
+      kind: 'scoped',
+      authorId: member.id,
+      categoryIds: [],
+    });
+    for (const status of NOT_APPROVED) {
+      for (const role of ['ambassador', 'admin'] as const) {
+        const a = actor(role, { status, categoryIds: [TECH] });
+        assert.deepEqual(privateQueryAudience(a), {
+          kind: 'scoped',
+          authorId: a.id,
+          categoryIds: [],
+        });
+      }
+    }
   });
 
-  it('lets an admin answer in any category', () => {
-    assert.equal(canReplyUnderQuery(admin, { ...techQuery, categoryId: LEGAL }), true);
+  it('gives visitors nothing private', () => {
+    assert.deepEqual(privateQueryAudience(null), {
+      kind: 'scoped',
+      authorId: null,
+      categoryIds: [],
+    });
   });
 
-  it('gives the author of a removed query no say, but keeps ambassadors and admins', () => {
-    const removed = { authorId: null, categoryId: TECH };
-    assert.equal(canReplyUnderQuery(member, removed), false);
-    assert.equal(canReplyUnderQuery(ambassador, removed), true);
-    assert.equal(canReplyUnderQuery(admin, removed), true);
-  });
-
-  it('gives no power before approval, even to the query author', () => {
-    const pendingAuthor = actor('member', { status: 'pending', id: 'author' });
-    assert.equal(canReplyUnderQuery(pendingAuthor, { ...techQuery, authorId: 'author' }), false);
-    const pendingAmbassador = actor('ambassador', { status: 'pending', categoryIds: [TECH] });
-    assert.equal(canReplyUnderQuery(pendingAmbassador, techQuery), false);
-    assert.equal(canReplyUnderQuery(null, techQuery), false);
+  it('agrees with canViewQuery on every private query', () => {
+    const actors = [null, member, ambassador, admin, actor('admin', { status: 'suspended' })];
+    const queries = [TECH, LEGAL].flatMap((categoryId) =>
+      ['someone', member.id, ambassador.id].map((authorId) => ({
+        authorId,
+        categoryId,
+        visibility: 'private' as const,
+      })),
+    );
+    for (const a of actors) {
+      const audience = privateQueryAudience(a);
+      for (const q of queries) {
+        const inAudience =
+          audience.kind === 'all' ||
+          audience.authorId === q.authorId ||
+          audience.categoryIds.includes(q.categoryId);
+        assert.equal(canViewQuery(a, q), inAudience, `${a?.id ?? 'visitor'} ${JSON.stringify(q)}`);
+      }
+    }
   });
 });
 
@@ -148,21 +260,21 @@ describe('canModerate', () => {
   });
 });
 
-describe('canCreateQueryBlog', () => {
+describe('canStartQueryTopic', () => {
   it('is for approved admins only', () => {
-    assert.equal(canCreateQueryBlog(admin), true);
-    assert.equal(canCreateQueryBlog(actor('admin', { status: 'pending' })), false);
+    assert.equal(canStartQueryTopic(admin), true);
+    assert.equal(canStartQueryTopic(actor('admin', { status: 'pending' })), false);
   });
 
   it('refuses ambassadors, even in their own categories, members and visitors', () => {
-    assert.equal(canCreateQueryBlog(ambassador), false);
-    assert.equal(canCreateQueryBlog(member), false);
-    assert.equal(canCreateQueryBlog(null), false);
+    assert.equal(canStartQueryTopic(ambassador), false);
+    assert.equal(canStartQueryTopic(member), false);
+    assert.equal(canStartQueryTopic(null), false);
   });
 });
 
-describe('canUseAdminPanel and canDeleteQueryBlog', () => {
-  for (const [name, check] of Object.entries({ canUseAdminPanel, canDeleteQueryBlog })) {
+describe('canUseAdminPanel and canRemoveQueryTopic', () => {
+  for (const [name, check] of Object.entries({ canUseAdminPanel, canRemoveQueryTopic })) {
     it(`${name}: approved admins only`, () => {
       assert.equal(check(admin), true);
       for (const status of NOT_APPROVED) assert.equal(check(actor('admin', { status })), false);

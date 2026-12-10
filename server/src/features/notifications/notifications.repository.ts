@@ -1,7 +1,9 @@
-import { sql, type ExpressionBuilder } from 'kysely';
+import { sql } from 'kysely';
 
-import type { Database, Db, NotificationType } from '../../db/schema.ts';
+import type { Db, NotificationType } from '../../db/schema.ts';
 import { keysetBefore, type Cursor } from '../../lib/cursor.ts';
+import type { PrivateQueryAudience } from '../../policies/permissions.ts';
+import { visibleQuery } from '../queries/queries.repository.ts';
 
 /** The admin queues: one standing row per admin, counted live (see 0017). */
 export const QUEUE_TYPES = [
@@ -17,7 +19,21 @@ export interface NotificationRow {
   blogId?: string;
   commentId?: string;
   categoryRequestId?: string;
+  queryId?: string;
+  replyId?: string;
 }
+
+/** The aggregation key (notifications_unread_key): recipient, type and every target column. */
+const UNREAD_KEY = [
+  'recipient_id',
+  'type',
+  'blog_id',
+  'comment_id',
+  'category_request_id',
+  'topic_id',
+  'query_id',
+  'reply_id',
+] as const;
 
 /**
  * Writes notifications, folding each into the recipient's unread one of the same type and
@@ -39,11 +55,13 @@ export async function upsertNotifications(db: Db, rows: readonly NotificationRow
         blog_id: row.blogId ?? null,
         comment_id: row.commentId ?? null,
         category_request_id: row.categoryRequestId ?? null,
+        query_id: row.queryId ?? null,
+        reply_id: row.replyId ?? null,
       })),
     )
     .onConflict((oc) =>
       oc
-        .columns(['recipient_id', 'type', 'blog_id', 'comment_id', 'category_request_id'])
+        .columns(UNREAD_KEY)
         .where('read_at', 'is', null)
         .where('type', 'not in', QUEUE_TYPES)
         .doUpdateSet(foldEvent),
@@ -52,25 +70,32 @@ export async function upsertNotifications(db: Db, rows: readonly NotificationRow
 }
 
 /**
- * "N new queries in <Query Blog>" for every approved ambassador of the category except the
- * asker: one INSERT ... SELECT, however many ambassadors there are (user_categories_cat_idx).
+ * "N new (private) queries in <topic>" for every approved ambassador of its category except the
+ * asker: one INSERT ... SELECT, however many ambassadors there are (user_categories_cat_idx),
+ * all or nothing. These are exactly the people besides admins who may see the topic's private
+ * queries (canViewQuery); the list re-checks when it is read.
  */
 export async function upsertForAmbassadors(
   db: Db,
-  values: { categoryId: string; blogId: string; actorId: string },
+  values: {
+    type: 'new_query' | 'new_private_query';
+    categoryId: string;
+    topicId: string;
+    actorId: string;
+  },
 ): Promise<void> {
   await db
     .insertInto('notifications')
-    .columns(['recipient_id', 'type', 'actor_id', 'blog_id'])
+    .columns(['recipient_id', 'type', 'actor_id', 'topic_id'])
     .expression((eb) =>
       eb
         .selectFrom('user_categories as uc')
         .innerJoin('users as u', 'u.user_id', 'uc.user_id')
         .select([
           'uc.user_id',
-          sql<NotificationType>`'new_query'`.as('type'),
+          sql<NotificationType>`${values.type}::text`.as('type'),
           sql<string>`${values.actorId}::uuid`.as('actor_id'),
-          sql<string>`${values.blogId}::uuid`.as('blog_id'),
+          sql<string>`${values.topicId}::uuid`.as('topic_id'),
         ])
         .where('uc.cat_id', '=', values.categoryId)
         .where('u.role', '=', 'ambassador')
@@ -80,7 +105,7 @@ export async function upsertForAmbassadors(
     )
     .onConflict((oc) =>
       oc
-        .columns(['recipient_id', 'type', 'blog_id', 'comment_id', 'category_request_id'])
+        .columns(UNREAD_KEY)
         .where('read_at', 'is', null)
         .where('type', 'not in', QUEUE_TYPES)
         .doUpdateSet(foldEvent),
@@ -138,54 +163,97 @@ const foldEvent = {
 
 /* ----------------------------------------------------------------------- reading */
 
-type Scope = ExpressionBuilder<Database & { n: Database['notifications'] }, 'n'>;
+/** Whom a list or count is for: the recipient, whether she sees admin queues, her audience. */
+export interface Reader {
+  recipientId: string;
+  showQueues: boolean;
+  /** False for clients from before Queries, which can't show notifications about them. */
+  showQueries: boolean;
+  /** The private queries she may see now (privateQueryAudience). */
+  audience: PrivateQueryAudience;
+}
 
 /**
- * Admin queues are shown to admins only, and only while something waits: a queue another
- * admin has emptied disappears from the list and from the count at once. The existence
- * checks are single index probes (users_pending_queue_idx, category_change_requests_pending_idx).
+ * Each notification with what it is about. Blog types: the blog and comment. Query types: the
+ * topic (new_query, new_private_query), the query (query_reply), or the reply and its query
+ * (answer_reply), with the topic and its category. Primary-key lookups; left joins, so every
+ * other type passes through.
  */
-function visible(eb: Scope, showQueues: boolean) {
-  const notQueue = eb('n.type', 'not in', QUEUE_TYPES);
-  if (!showQueues) return notQueue;
-  return eb.or([
-    notQueue,
-    eb.and([
-      eb('n.type', '=', 'pending_profiles'),
-      eb.exists(
-        eb.selectFrom('users as pu').select('pu.user_id').where('pu.status', '=', 'pending'),
-      ),
-    ]),
-    eb.and([
-      eb('n.type', '=', 'pending_category_requests'),
-      eb.exists(
-        eb
-          .selectFrom('category_change_requests as pr')
-          .select('pr.request_id')
-          .where('pr.status', '=', 'pending'),
-      ),
-    ]),
-  ]);
+function withTargets(db: Db) {
+  return db
+    .selectFrom('notifications as n')
+    .leftJoin('blogs as b', 'b.blog_id', 'n.blog_id')
+    .leftJoin('comments as c', 'c.comment_id', 'n.comment_id')
+    .leftJoin('query_replies as nr', 'nr.reply_id', 'n.reply_id')
+    .leftJoin('queries as nq', (join) =>
+      join.on(sql<boolean>`nq.query_id = coalesce(n.query_id, nr.query_id)`),
+    )
+    .leftJoin('query_topics as nt', (join) =>
+      join.on(sql<boolean>`nt.topic_id = coalesce(n.topic_id, nq.topic_id)`),
+    )
+    .leftJoin('categories as nc', 'nc.cat_id', 'nt.cat_id');
+}
+
+const literals = (values: readonly string[]) => sql.join(values.map((value) => sql.lit(value)));
+const QUERY_TYPES = ['new_query', 'new_private_query', 'query_reply', 'answer_reply'] as const;
+/** Shown to whoever they were written for. */
+const OPEN_TYPES = sql<boolean>`n.type not in (${literals([...QUEUE_TYPES, ...QUERY_TYPES])})`;
+
+/**
+ * What the reader may be shown:
+ * - About Queries: only to clients that show them (Reader.showQueries).
+ * - About a private query, or the private queries of a topic: only while she may see it now
+ *   (visibleQuery, the SQL form of canViewQuery). Someone who lost access since (a category
+ *   removed, a demotion, a suspension) no longer sees the notification, nor counts it.
+ * - Admin queues: admins only, and only while something waits: a queue another admin has
+ *   emptied disappears from the list and from the count at once. The existence checks are
+ *   single index probes (users_pending_queue_idx, category_change_requests_pending_idx).
+ */
+function visible(reader: Reader) {
+  const allowed = [OPEN_TYPES];
+  if (reader.showQueries) {
+    allowed.push(
+      sql<boolean>`n.type = 'new_query'`,
+      sql<boolean>`(n.type = 'new_private_query' and ${visibleQuery(reader.audience, {
+        visibility: sql.lit('private'),
+        authorId: null,
+        categoryId: sql.ref('nt.cat_id'),
+      })})`,
+      sql<boolean>`(n.type in ('query_reply', 'answer_reply') and ${visibleQuery(reader.audience, {
+        visibility: sql.ref('nq.visibility'),
+        authorId: sql.ref('nq.user_id'),
+        categoryId: sql.ref('nt.cat_id'),
+      })})`,
+    );
+  }
+  if (reader.showQueues) {
+    allowed.push(
+      sql<boolean>`(n.type = 'pending_profiles'
+        and exists (select 1 from public.users pu where pu.status = 'pending'))`,
+      sql<boolean>`(n.type = 'pending_category_requests'
+        and exists (select 1 from public.category_change_requests pr where pr.status = 'pending'))`,
+    );
+  }
+  return sql<boolean>`(${sql.join(allowed, sql` or `)})`;
 }
 
 /**
  * One person's notifications, latest activity first (notifications_recipient_idx), with what
- * each is about: the blog (title, type, whether it is still live) and the comment (whether it
- * is still live). A queue's count is how many items wait now. Fetches limit + 1.
+ * each is about: the blog (title, whether it is still live) and the comment (whether it is
+ * still live); or the topic, query or reply (its category, the query's visibility, whether
+ * they are still live). Never the text of a comment, query or reply. A queue's count is how
+ * many items wait now. Fetches limit + 1.
  */
 export function selectNotifications(
   db: Db,
-  recipientId: string,
-  options: { showQueues: boolean; limit: number; cursor?: Cursor | undefined },
+  reader: Reader,
+  page: { limit: number; cursor?: Cursor | undefined },
 ) {
-  let query = db
-    .selectFrom('notifications as n')
-    .leftJoin('blogs as b', 'b.blog_id', 'n.blog_id')
-    .leftJoin('comments as c', 'c.comment_id', 'n.comment_id')
-    .where('n.recipient_id', '=', recipientId)
-    .where((eb) => visible(eb, options.showQueues));
-  if (options.cursor !== undefined) {
-    query = query.where(keysetBefore('n.updated_at', 'n.notification_id', options.cursor));
+  let query = withTargets(db)
+    .where('n.recipient_id', '=', reader.recipientId)
+    .where(visible(reader));
+  if (page.cursor !== undefined) {
+    query = query.where(keysetBefore('n.updated_at', 'n.notification_id', page.cursor));
   }
   return query
     .select([
@@ -205,29 +273,33 @@ export function selectNotifications(
       end`.as('count'),
       'b.blog_id',
       'b.title as blog_title',
-      'b.type as blog_type',
       sql<boolean | null>`b.deleted_at is null`.as('blog_live'),
       'c.comment_id',
       sql<boolean | null>`c.deleted_at is null`.as('comment_live'),
+      'nt.topic_id',
+      sql<boolean | null>`nt.deleted_at is null`.as('topic_live'),
+      'nq.query_id',
+      'nq.visibility as query_visibility',
+      sql<boolean | null>`nq.deleted_at is null`.as('query_live'),
+      'nr.reply_id',
+      sql<boolean | null>`nr.deleted_at is null`.as('reply_live'),
+      'nc.cat_id',
+      'nc.cat_name',
+      'nc.color',
     ])
     .orderBy('n.updated_at', 'desc')
     .orderBy('n.notification_id', 'desc')
-    .limit(options.limit + 1)
+    .limit(page.limit + 1)
     .execute();
 }
 
 /** How many are unread, as the bell shows it (notifications_unread_idx). */
-export async function countUnread(
-  db: Db,
-  recipientId: string,
-  showQueues: boolean,
-): Promise<number> {
-  const row = await db
-    .selectFrom('notifications as n')
+export async function countUnread(db: Db, reader: Reader): Promise<number> {
+  const row = await withTargets(db)
     .select(sql<number>`count(*)::int`.as('n'))
-    .where('n.recipient_id', '=', recipientId)
+    .where('n.recipient_id', '=', reader.recipientId)
     .where('n.read_at', 'is', null)
-    .where((eb) => visible(eb, showQueues))
+    .where(visible(reader))
     .executeTakeFirstOrThrow();
   return row.n;
 }

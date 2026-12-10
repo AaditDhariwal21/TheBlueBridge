@@ -47,6 +47,13 @@ describe('reversible migrations', { skip: skipWithoutDatabase }, () => {
     notifications: `to_regclass('public.notifications') is not null`,
     notificationPurge: `exists (select 1 from pg_proc where proname = 'purge_read_notifications')`,
     ambassadorsByCategory: `to_regclass('public.user_categories_cat_idx') is not null`,
+    queryTopics: `to_regclass('public.query_topics') is not null`,
+    queries: `to_regclass('public.queries') is not null`,
+    queryReplies: `to_regclass('public.query_replies') is not null`,
+    queryStatus: `exists (select 1 from pg_proc where proname = 'refresh_query_status')`,
+    legacySync: `exists (select 1 from pg_proc where proname = 'sync_legacy_queries')`,
+    queryNotifications: `exists (select 1 from information_schema.columns where table_name = 'notifications' and column_name = 'query_id')`,
+    queriesPurged: `exists (select 1 from information_schema.columns where table_name = 'purge_runs' and column_name = 'queries_deleted')`,
   };
 
   it('has a down script for each migration from 0007 on, and none without one', async () => {

@@ -6,12 +6,13 @@ import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 import { dangerTextClasses } from '../../../../components/ui/buttonClasses';
 import { useToast } from '../../../../components/ui/toast';
 import { cn } from '../../../../lib/cn';
+import { RoleLabel } from '../../../members/components/RoleLabel';
 import { flattenReplies, type CommentNode } from '../../lib/commentTree';
 import { plural } from '../../lib/text';
 import { ArrowRightIcon, ChevronDownIcon, ElbowIcon, ReplyIcon } from '../shared/Icons';
 import { RelativeTime } from '../shared/RelativeTime';
 import { CommentComposer } from './CommentComposer';
-import { commentDomId, REPLIES_SHOWN, useThreadUi } from './threadContext';
+import { commentDomId, REPLIES_SHOWN, useThreadUi, type CommentTag } from './threadContext';
 
 /*
  * Geometry. Top-level comments use a 36px avatar column and a 12px gap;
@@ -59,7 +60,7 @@ export function CommentItem({ node, depth, flat = false }: CommentItemProps) {
   const collapsed = nests && ui.collapsed.has(comment.id);
   const canReply = ui.canReply(comment.id);
   const isReplying = canReply && ui.replyingTo === comment.id;
-  const isAuthor = author !== null && ui.authorId === author.id;
+  const tag = author && !comment.removed ? ui.tagOf(comment) : null;
   const repliesId = `${domId}-replies`;
   const replyCount = plural(node.descendantCount, 'reply', 'replies');
 
@@ -129,7 +130,7 @@ export function CommentItem({ node, depth, flat = false }: CommentItemProps) {
                 <span id={`${domId}-author`} className="font-medium wrap-anywhere text-text">
                   {author.name}
                 </span>
-                {isAuthor && <AuthorTag />}
+                {tag && <Tag tag={tag} />}
                 <span aria-hidden="true" className="text-text-muted">
                   ·
                 </span>
@@ -224,6 +225,7 @@ export function CommentItem({ node, depth, flat = false }: CommentItemProps) {
               label={`Reply to ${nameOf(comment)}`}
               placeholder={`Reply to ${nameOf(comment)}…`}
               submitLabel="Reply"
+              maxLength={ui.maxLength}
               onSubmit={(body) => ui.postReply(comment.id, body)}
               onCancel={cancelReply}
             />
@@ -288,10 +290,17 @@ function RemoveButton({
   );
 }
 
-function AuthorTag() {
+/** "Author" and "Asked this" as small boxed labels; a role as the site's role label. */
+function Tag({ tag }: { tag: CommentTag }) {
+  if (tag.kind === 'role') return <RoleLabel role={tag.role} />;
   return (
-    <span className="border border-accent/40 px-1.5 text-xs leading-5 font-medium text-accent">
-      Author
+    <span
+      className={cn(
+        'border px-1.5 text-xs leading-5 font-medium',
+        tag.kind === 'author' ? 'border-accent/40 text-accent' : 'border-border-strong text-text',
+      )}
+    >
+      {tag.kind === 'author' ? 'Author' : 'Asked this'}
     </span>
   );
 }

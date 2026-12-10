@@ -38,6 +38,13 @@ describe('RLS and privilege lockdown', { skip: skipWithoutDatabase }, () => {
     assert.equal(policies.rowCount, 0);
   });
 
+  it('publishes no public table, so Realtime never streams any row', async () => {
+    const { rows } = await t.pool.query(
+      `select pubname, tablename from pg_publication_tables where schemaname = 'public'`,
+    );
+    assert.deepEqual(rows, []);
+  });
+
   it('grants anon and authenticated nothing on tables or functions', async () => {
     const { rows } = await t.pool.query<{ object: string }>(`
       select c.relname as object

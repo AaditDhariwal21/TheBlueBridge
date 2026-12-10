@@ -20,7 +20,7 @@ npm install          # once, from the repo root: installs both workspaces
 npm run dev          # client + server together
 ```
 
-The server needs a Supabase project and `server/.env` to start, and sign-in needs
+The server needs a Supabase project and `server/.env.local` to start, and sign-in needs
 `client/.env.local`. First time? Follow [`docs/SUPABASE_SETUP.md`](docs/SUPABASE_SETUP.md).
 
 - Website: <http://localhost:5180>
@@ -76,10 +76,12 @@ against the project's signing keys and loads the user's role and status from Pos
   defined. The written reference is [`docs/design-tokens.md`](docs/design-tokens.md).
 - `client/src/app/`: router, route table with per-page meta, head management, site constants.
 - `client/src/pages/`: thin pages that compose `client/src/components/sections/`.
-- `client/src/features/blogs/`: the Blogs section (feed, blog pages, Query Blogs, threaded
-  comments, moderation). All data goes through the `BlogsApi` contract, implemented over the
+- `client/src/features/blogs/`: the Blogs section (feed, blog pages, threaded comments,
+  moderation). All data goes through the `BlogsApi` contract, implemented over the
   API by `api/httpBlogsApi.ts`. Controls are shown or hidden with
   `features/auth/permissions.ts`; the server enforces the same rules.
+- `client/src/features/queries/`: Queries (`/queries`): public and private questions by topic,
+  answered by the topic's ambassadors, reusing the Blogs thread view for answers.
 - `client/src/features/categories/`: the category list (`useCategories`), shared by sign-up
   and the composers.
 - `shared/`: code both workspaces import: input limits (`limits.ts`), ISO countries, phone and
@@ -89,7 +91,7 @@ against the project's signing keys and loads the user's role and status from Pos
 - `client/src/features/application/`: the multi-step membership application (sign-up and
   reapply) and the display of its answers.
 - `client/src/features/admin/`: the admin panel (`/adminpanel`): overview, members and
-  approvals, Query Blogs, activity log. `client/src/features/members/`: the member directory
+  approvals, query topics, activity log. `client/src/features/members/`: the member directory
   on the Community page. `client/src/features/referrals/`: "People who joined using your
   code" on the account page.
 - `client/src/components/ui/Toaster.tsx` + `toast.ts`: toast notifications (`useToast()`).
@@ -107,36 +109,43 @@ against the project's signing keys and loads the user's role and status from Pos
 
 Everything is under `/api`. Reads are public; writes need an approved account (Bearer token).
 
-| Method and path                            | Who                                                                                                                                                            |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`, `GET /categories`           | anyone                                                                                                                                                         |
-| `GET /profile-options`                     | anyone: the application's choices (Jodhpur connections, journey stages, reasons for joining, weekly hours)                                                     |
-| `POST /auth/referral-codes/validate`       | anyone (rate-limited)                                                                                                                                          |
-| `POST /auth/signup`                        | anyone with a valid referral code: account and full application                                                                                                |
-| `GET /me`                                  | signed in (any status): profile, application answers, `reviewNote`                                                                                             |
-| `POST /me/reapply`                         | rejected accounts only: a new application (same body as sign-up's application); back to pending. Rate-limited per account                                      |
-| `GET /me/referrals?cursor&limit`           | approved: the people who joined with **your own** code, with totals                                                                                            |
-| `POST /me/avatar`, `DELETE /me/avatar`     | approved: upload (multipart, field `avatar`, JPEG/PNG/WebP up to 2 MB, re-encoded as a 512 × 512 WebP) or remove **your own** photo. 10 per 15 min             |
-| `GET /me/notifications?cursor&limit`       | signed in (any status): your notifications, latest activity first (never comment text)                                                                         |
-| `GET /me/notifications/unread-count`       | signed in: `{ count }` for the bell (polled)                                                                                                                   |
-| `POST /me/notifications/read`              | signed in: body `{ notifications: [{ id, version }] }`, exactly those shown, each only if unchanged since; returns the new `{ count }`                         |
-| `GET /me/category-requests/latest`         | approved: your latest category change request, or `null`                                                                                                       |
-| `POST /me/category-requests`               | approved ambassadors: body `{ categoryIds }` (the full set, 1–3, different from now); one waiting at a time (409)                                              |
-| `POST /me/category-requests/:id/cancel`    | approved: withdraws your waiting request                                                                                                                       |
-| `GET /me/blogs`, `GET /me/comments`        | signed in: your own blogs and comments, newest first                                                                                                           |
-| `GET /members?q&roles&cursor&limit`        | approved: the directory, admins → ambassadors → members, each by name. `q` = name or occupation (2–100 chars), `roles` = comma list; returns `counts` per role |
-| `GET /members/:id`                         | approved: an approved member's full profile, phone and email included                                                                                          |
-| `GET /members/:id/blogs`, `/comments`      | approved: a member's blogs and comments for their profile, newest first, paged                                                                                 |
-| `GET /members/count`                       | anyone: `{ count }` of approved admins, ambassadors and members                                                                                                |
-| `GET /blogs?cursor&limit&q&categories`     | anyone: the Feed. `q` searches (2–100 chars), `categories` = ids, any match                                                                                    |
-| `GET /blogs/:id`                           | anyone                                                                                                                                                         |
-| `POST /blogs`                              | approved                                                                                                                                                       |
-| `DELETE /blogs/:id`                        | discussion blog: ambassador for any of its categories, admin. Query Blog: admin                                                                                |
-| `GET /query-blogs`, `GET /query-blogs/:id` | anyone                                                                                                                                                         |
-| `POST /query-blogs`                        | admin only; one per category (same as `POST /admin/query-blogs`)                                                                                               |
-| `GET /blogs/:id/comments`                  | anyone (works for Query Blogs too)                                                                                                                             |
-| `POST /blogs/:id/comments`                 | approved; replies under a query: its asker, ambassadors for the topic, admins                                                                                  |
-| `DELETE /blogs/:id/comments/:commentId`    | ambassador for the blog's categories, admin                                                                                                                    |
+| Method and path                                       | Who                                                                                                                                                                              |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`, `GET /categories`                      | anyone                                                                                                                                                                           |
+| `GET /profile-options`                                | anyone: the application's choices (Jodhpur connections, journey stages, reasons for joining, weekly hours)                                                                       |
+| `POST /auth/referral-codes/validate`                  | anyone (rate-limited)                                                                                                                                                            |
+| `POST /auth/signup`                                   | anyone with a valid referral code: account and full application                                                                                                                  |
+| `GET /me`                                             | signed in (any status): profile, application answers, `reviewNote`                                                                                                               |
+| `POST /me/reapply`                                    | rejected accounts only: a new application (same body as sign-up's application); back to pending. Rate-limited per account                                                        |
+| `GET /me/referrals?cursor&limit`                      | approved: the people who joined with **your own** code, with totals                                                                                                              |
+| `POST /me/avatar`, `DELETE /me/avatar`                | approved: upload (multipart, field `avatar`, JPEG/PNG/WebP up to 2 MB, re-encoded as a 512 × 512 WebP) or remove **your own** photo. 10 per 15 min                               |
+| `GET /me/notifications?cursor&limit`                  | signed in (any status): your notifications, latest activity first (never comment or query text). Query notifications only with `include=queries` (all three notification routes) |
+| `GET /me/notifications/unread-count`                  | signed in: `{ count }` for the bell (polled)                                                                                                                                     |
+| `POST /me/notifications/read`                         | signed in: body `{ notifications: [{ id, version }] }`, exactly those shown, each only if unchanged since; returns the new `{ count }`                                           |
+| `GET /me/category-requests/latest`                    | approved: your latest category change request, or `null`                                                                                                                         |
+| `POST /me/category-requests`                          | approved ambassadors: body `{ categoryIds }` (the full set, 1–3, different from now); one waiting at a time (409)                                                                |
+| `POST /me/category-requests/:id/cancel`               | approved: withdraws your waiting request                                                                                                                                         |
+| `GET /me/blogs`, `GET /me/comments`                   | signed in: your own blogs and comments, newest first                                                                                                                             |
+| `GET /members?q&roles&cursor&limit`                   | approved: the directory, admins → ambassadors → members, each by name. `q` = name or occupation (2–100 chars), `roles` = comma list; returns `counts` per role                   |
+| `GET /members/:id`                                    | approved: an approved member's full profile, phone and email included                                                                                                            |
+| `GET /members/:id/blogs`, `/comments`                 | approved: a member's blogs and comments for their profile, newest first, paged                                                                                                   |
+| `GET /members/count`                                  | anyone: `{ count }` of approved admins, ambassadors and members                                                                                                                  |
+| `GET /blogs?cursor&limit&q&categories`                | anyone: the Feed. `q` searches (2–100 chars), `categories` = ids, any match                                                                                                      |
+| `GET /blogs/:id`                                      | anyone                                                                                                                                                                           |
+| `POST /blogs`                                         | approved                                                                                                                                                                         |
+| `DELETE /blogs/:id`                                   | ambassador for any of its categories, admin                                                                                                                                      |
+| `GET /blogs/:id/comments`                             | anyone                                                                                                                                                                           |
+| `POST /blogs/:id/comments`                            | approved                                                                                                                                                                         |
+| `DELETE /blogs/:id/comments/:commentId`               | ambassador for the blog's categories, admin                                                                                                                                      |
+| `GET /query-topics`                                   | signed in: one topic per category, with `hasAmbassadors` and its query counts (private: those you may see)                                                                       |
+| `GET /queries?visibility&topicId&status&cursor&limit` | signed in. `public`: all. `private`: your own; ambassadors also their categories'; admins all                                                                                    |
+| `POST /queries`                                       | approved: body `{ topicId, visibility, body }`; `visibility` (`public` or `private`) is required and never changes                                                               |
+| `GET /queries/:id`                                    | `{ query, replies }`. Signed in. Public: all. Private: its asker, ambassadors of its topic, admins; anyone else gets 404, as if it didn't exist                                  |
+| `DELETE /queries/:id`                                 | ambassadors of its topic, admins (404 where it can't be seen)                                                                                                                    |
+| `POST /queries/:id/replies`                           | approved: its asker, ambassadors of its topic, admins                                                                                                                            |
+| `DELETE /queries/:id/replies/:replyId`                | ambassadors of its topic, admins                                                                                                                                                 |
+| `GET /me/queries`                                     | signed in: your queries and replies, newest first, private ones included                                                                                                         |
+| `GET /members/:id/queries`                            | approved: a member's public queries and replies, newest first, paged                                                                                                             |
 
 **Admin panel API** (`/api/admin/*`): every request needs a valid token (401), stays within a
 per-admin limit of 60 requests a minute (429), and must come from an approved admin (403).
@@ -152,11 +161,11 @@ per-admin limit of 60 requests a minute (429), and must come from an approved ad
 | `GET /admin/members/:id/referrals?cursor`       | the rest of the people who used their code                                                                                            |
 | `POST /admin/members/:id/approve`               | body `{ note? }`: approves a pending member/ambassador (409 if not pending); the note is shown to them                                |
 | `POST /admin/members/:id/reject`                | body `{ note }` (required): rejects a pending application (409 if not pending); they can reapply                                      |
-| `POST /admin/query-blogs`                       | starts a category's Query Blog (409 if the category has one)                                                                          |
-| `DELETE /admin/query-blogs/:id`                 | body `{ reason? }`: removes a Query Blog and, with it, its queries                                                                    |
+| `POST /admin/query-topics`                      | body `{ categoryId, title, description }`: starts a category's topic (409 if the category has one)                                    |
+| `DELETE /admin/query-topics/:id`                | body `{ reason? }`: removes a topic and, with it, every query in it, public and private                                               |
 | `GET /admin/action-logs?action&adminId&cursor`  | the activity log, newest first (read-only; there is no edit or delete)                                                                |
 
-Approvals, rejections (with their notes), role changes, category request decisions and Query Blog creation and removal (through either route) are written to the
+Approvals, rejections (with their notes), role changes, category request decisions and query topic creation and removal are written to the
 append-only admin action log in the same transaction as the action itself.
 Lists are keyset-paginated: pass `nextCursor` back as `?cursor=`; `limit` has a default and
 a maximum (50, or 100 for referrals).
@@ -164,8 +173,9 @@ a maximum (50, or 100 for referrals).
 Errors always look like `{ "error": { "code", "message", "requestId", "fields"? } }`, with
 400 for invalid input (`VALIDATION_FAILED`, per field), 401, 403, 404, 409 and 429.
 Deletes are soft (`deleted_at`): a removed comment stays in the thread only while live replies
-hang from it, as a placeholder with no text or author; a removed blog (or Query Blog) takes its
-comments out of view with it. Thirty days later `purge_soft_deleted()` (pg_cron, daily) deletes
+hang from it, as a placeholder with no text or author; a removed blog takes its comments out of
+view with it, and the same goes for queries and their replies (a removed topic takes its
+queries). Thirty days later `purge_soft_deleted()` (pg_cron, daily) deletes
 the data for good ([`docs/DATABASE.md`](docs/DATABASE.md)).
 `POST /blogs` takes `content`, the editor's formatted document; the server sanitizes it
 against an allow-list (`server/src/lib/richText.ts`) and stores its plain text as `body`.
@@ -174,7 +184,7 @@ against an allow-list (`server/src/lib/richText.ts`) and stores its plain text a
 
 - `client/.env.local`: your site URL, Supabase URL and publishable key (all public). Git-ignored. See
   `client/.env.example`.
-- `server/.env`: server settings and secrets. Git-ignored. Copy `server/.env.example` to
+- `server/.env.local`: server settings and secrets. Git-ignored. Copy `server/.env.example` to
   start. Validated at boot: the server refuses to start with a missing or wrong value.
   Profile photos need the five `R2_*` variables (all or none; without them uploads are off and
   initials show): see "Profile photos (Cloudflare R2)" in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).

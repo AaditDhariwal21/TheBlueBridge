@@ -17,7 +17,7 @@ simplest correct option; no speculative features, no dead code.
 - Strict TypeScript everywhere (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
   No `any`, no non-null assertions to silence errors.
 - Ask before adding a dependency.
-- Never put secrets in code, tests, docs or chat. Secrets live in `server/.env` (ignored)
+- Never put secrets in code, tests, docs or chat. Secrets live in `server/.env.local` (ignored)
   or the host's secret manager. `client/.env*` is public by definition.
 
 ## Frontend conventions (client/)
@@ -37,7 +37,9 @@ simplest correct option; no speculative features, no dead code.
   Every data view has loading, empty and error states.
 - Data from the API is read through `lib/queryCache.ts` (`useQuery`, `usePagedList`, keyed):
   loaded on every mount and on tab focus, shown from cache meanwhile. Actions update the
-  cached copies. Don't add another cache or fetch-on-first-mount-only state.
+  cached copies. Don't add another cache or fetch-on-first-mount-only state. The cache is
+  cleared whenever the signed-in user changes; keys of data that differ by viewer (Queries)
+  also start with the viewer's id.
 - API calls go through `src/lib/api.ts` (typed `ApiError`; `retryTransient` for calls that
   must survive a restarting API). Dev: same-origin `/api` via the Vite proxy. Prod: `VITE_API_URL`
   (Render) with CORS; see `docs/DEPLOYMENT.md`.
@@ -98,7 +100,7 @@ test/                 integration tests + support/ (test DB, fixtures, fakes, to
 - Responses are wrapped: `{ user }`, `{ categories }`, `{ referrals, counts, nextCursor }`.
 - Lists that can grow use keyset pagination on `(created_at, id)` with an opaque cursor
   (`lib/cursor.ts`: `cursorParam`, `keysetBefore`, `paginate`), backed by a matching index.
-- Reads of community content are public; writes go through `requireAuth`, `requireApproved`,
+- Reads of community content are public, except Queries (signed in only); writes go through `requireAuth`, `requireApproved`,
   then a policy check in the service (`getScopedActor` loads an ambassador's categories).
   Posting is limited per member (`writeRateLimit`).
 - Deletes are soft (`deleted_at`, `deleted_by`); `purge_soft_deleted()` (pg_cron, daily) removes
@@ -123,8 +125,14 @@ test/                 integration tests + support/ (test DB, fixtures, fakes, to
   that need an approved account.
 - Every authorization question goes through `src/policies/permissions.ts`. Only `approved`
   accounts have role powers; ambassadors are scoped to their own categories; admins are not,
-  and only admins start or remove Query Blogs. Add a new rule there, with unit tests, before
+  and only admins start or remove query topics. Add a new rule there, with unit tests, before
   using it in a route.
+- Queries (`features/queries`) are public or private, chosen when asked and never changed (the
+  database rejects a change). Public ones are for every signed-in account. A private query, its answers and replies are for its author,
+  approved ambassadors of its topic's category and approved admins only: every read and write
+  goes through `canViewQuery` / `visibleQuery` (`policies/permissions.ts`), evaluated from the
+  database on each request, and anyone else gets the same 404 as for a missing query. Private
+  content never reaches blogs, search, counts others see, profiles, notification text or logs.
 - Everything under `/api/admin` runs `requireAuth`, the per-admin `adminRateLimit` and
   `requireAdmin` (`features/admin/admin.routes.ts`). Each admin action writes its entry with
   `logAdminAction` (`features/adminLog`) inside the action's own transaction; the log is
@@ -153,14 +161,17 @@ test/                 integration tests + support/ (test DB, fixtures, fakes, to
   `set search_path = ''` and schema-qualified names. Lock the owning row
   (`for no key update`) before count or existence checks. Raise errors with a SQLSTATE
   and a `constraint` name so tests and services can match on them.
-- References to `users` never cascade. Deleting a blog cascades to its comments and links.
+- References to `users` never cascade. Deleting a blog cascades to its comments and links;
+  deleting a query topic, to its queries and their replies.
   Categories are restricted while in use.
 - Indexes: only those with a named query in a comment. The list starts in `0003_indexes.sql`
   and continues, numbered, in later migrations (see `docs/DATABASE.md`).
 - Every migration from 0007 on has a down script in `src/db/migrations/down/` (run by hand;
   `test/integration/migrations.test.ts` proves it reverts cleanly).
 - Email lives only in Supabase Auth (`auth.users`); never copy it into `public`.
-- Derived facts (code validity, referral counts) are computed by queries, never stored.
+- Derived facts (code validity, referral counts) are computed by queries, never stored. The
+  one exception is `queries.status`, stored for filtering and kept only by triggers
+  (`refresh_query_status`), never written by the API.
 
 ### Logging and security
 

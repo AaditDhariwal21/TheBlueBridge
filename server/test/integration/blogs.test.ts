@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 
-import type {
-  BlogDetailDto,
-  BlogDto,
-  QueryBlogDto,
-} from '../../src/features/blogs/blogs.service.ts';
+import type { BlogDetailDto, BlogDto } from '../../src/features/blogs/blogs.service.ts';
 import type { CommentDto } from '../../src/features/comments/comments.service.ts';
 import { createTestDatabase, skipWithoutDatabase, type TestDatabase } from '../support/database.ts';
-import { categoryId, insertUser, type TestUser } from '../support/fixtures.ts';
+import {
+  categoryId,
+  insertComment,
+  insertLegacyQueryContainer,
+  insertUser,
+  type TestUser,
+} from '../support/fixtures.ts';
 import { startTestApp, type TestApp } from '../support/testApp.ts';
 import { createTokenKit } from '../support/tokens.ts';
 
@@ -20,7 +22,7 @@ const doc = (text: string, extra: unknown[] = []) => ({
   content: [{ type: 'paragraph', content: [{ type: 'text', text }] }, ...extra],
 });
 
-describe('blogs, Query Blogs and comments API', { skip: skipWithoutDatabase }, () => {
+describe('blogs and comments API', { skip: skipWithoutDatabase }, () => {
   let t: TestDatabase;
   let app: TestApp;
   let tokens: Awaited<ReturnType<typeof createTokenKit>>;
@@ -76,16 +78,20 @@ describe('blogs, Query Blogs and comments API', { skip: skipWithoutDatabase }, (
     return res.body.blog;
   }
 
-  async function startQueryBlog(user: TestUser, categoryKey: keyof typeof cat) {
-    return app.post<{ queryBlog: QueryBlogDto }>(
-      '/query-blogs',
-      {
-        categoryId: cat[categoryKey],
-        title: 'Ask about ' + categoryKey,
-        description: 'Questions about ' + categoryKey + ', answered by our ambassadors.',
-      },
-      await as(user),
-    );
+  /**
+   * A legacy query container as the previous release stored it (a blog of type 'query' with one category
+   * and a query under it): 0018 copied these into Queries, and until the contract step removes
+   * them they must stay out of every blog read.
+   */
+  async function legacyQueryContainer(author: TestUser) {
+    const blogId = await insertLegacyQueryContainer(t.db, {
+      authorId: author.id,
+      categoryId: cat.tech,
+      title: 'Ask about tech',
+      body: 'Questions about tech.',
+    });
+    await insertComment(t.db, { blogId, authorId: member.id });
+    return blogId;
   }
 
   async function comment(
@@ -181,61 +187,29 @@ describe('blogs, Query Blogs and comments API', { skip: skipWithoutDatabase }, (
     assert.deepEqual(seen, [...ids].reverse());
   });
 
-  it('keeps Query Blogs and removed blogs out of the feed', async () => {
-    const queryBlog = (await startQueryBlog(admin, 'tech')).body.queryBlog;
+  it('keeps legacy query containers and removed blogs out of every blog read', async () => {
+    const legacy = await legacyQueryContainer(member);
     const removed = await publish(member, [cat.tech]);
     assert.equal((await app.del(`/blogs/${removed.id}`, await as(admin))).status, 204);
 
     const feed = await app.get<{ blogs: BlogDto[] }>('/blogs');
     assert.deepEqual(feed.body.blogs, []);
+    const search = await app.get<{ blogs: BlogDto[] }>('/blogs?q=tech');
+    assert.deepEqual(search.body.blogs, []);
     assert.equal((await app.get(`/blogs/${removed.id}`)).status, 404);
-    assert.equal((await app.get(`/blogs/${queryBlog.id}`)).status, 404);
-    assert.equal((await app.get('/blogs/not-a-uuid')).status, 404);
-  });
-
-  /* --------------------------------------------------------- Query Blogs */
-
-  it('lets only admins start a Query Blog, once per category', async () => {
-    assert.equal((await startQueryBlog(member, 'tech')).status, 403);
-    assert.equal((await startQueryBlog(techAmbassador, 'tech')).status, 403);
-    assert.equal((await startQueryBlog(pending, 'tech')).status, 403);
-
-    const created = await startQueryBlog(admin, 'tech');
-    assert.equal(created.status, 201);
-    assert.equal(created.body.queryBlog.category.name, 'Tech');
-    assert.equal(created.body.queryBlog.queryCount, 0);
-
-    const duplicate = await app.post(
-      '/query-blogs',
-      { categoryId: cat.tech, title: 'Tech again', description: 'A second Tech Query Blog.' },
-      await as(admin),
-    );
-    assert.equal(duplicate.status, 409);
-    assert.equal(duplicate.body.error.code, 'CONFLICT');
-
-    assert.equal((await startQueryBlog(admin, 'finance')).status, 201);
-    const list = await app.get<{ queryBlogs: QueryBlogDto[] }>('/query-blogs');
-    assert.deepEqual(list.body.queryBlogs.map((q) => q.category.name).sort(), ['Finance', 'Tech']);
-  });
-
-  it('lets only admins remove a whole Query Blog, which frees its category', async () => {
-    const first = (await startQueryBlog(admin, 'tech')).body.queryBlog;
-    // Its ambassadors moderate inside it, but never remove the whole Query Blog.
-    for (const user of [techAmbassador, member]) {
-      const res = await app.del(`/blogs/${first.id}`, await as(user));
-      assert.equal(res.status, 403);
-      assert.equal(res.body?.error.code, 'FORBIDDEN');
+    for (const path of [`/blogs/${legacy}`, `/blogs/${legacy}/comments`]) {
+      assert.equal((await app.get(path)).status, 404, path);
     }
-    assert.equal((await app.del(`/blogs/${first.id}`, await as(admin))).status, 204);
-    assert.equal((await app.get(`/query-blogs/${first.id}`)).status, 404);
-    assert.equal((await startQueryBlog(admin, 'tech')).status, 201);
-  });
-
-  it('still lets ambassadors remove queries and answers inside their Query Blog', async () => {
-    const topic = (await startQueryBlog(admin, 'tech')).body.queryBlog;
-    const asked = await comment(member, topic.id, null);
-    const path = `/blogs/${topic.id}/comments/${asked.body.comment.id}`;
-    assert.equal((await app.del(path, await as(techAmbassador))).status, 204);
+    assert.equal((await comment(member, legacy, null)).status, 404);
+    assert.equal((await app.del(`/blogs/${legacy}`, await as(admin))).status, 404);
+    for (const path of ['/me/blogs', '/me/comments']) {
+      const mine = await app.get<{ blogs?: unknown[]; comments?: unknown[] }>(
+        path,
+        await as(member),
+      );
+      assert.deepEqual(mine.body.blogs ?? mine.body.comments, [], path);
+    }
+    assert.equal((await app.get('/blogs/not-a-uuid')).status, 404);
   });
 
   /* ------------------------------------------------------------ comments */
@@ -272,31 +246,6 @@ describe('blogs, Query Blogs and comments API', { skip: skipWithoutDatabase }, (
 
     await app.del(`/blogs/${blogA.id}/comments/${onA.id}`, await as(admin));
     assert.equal((await comment(member, blogA.id, onA.id)).status, 404);
-  });
-
-  it('applies the query rules: anyone asks, only the asker, topic ambassadors and admins reply', async () => {
-    const queryBlog = (await startQueryBlog(admin, 'tech')).body.queryBlog;
-    const query = await comment(member, queryBlog.id, null, 'SQL or Python first?');
-    assert.equal(query.status, 201);
-    const queryId = query.body.comment.id;
-
-    // Another member, and an ambassador for a different category, cannot answer…
-    assert.equal((await comment(otherMember, queryBlog.id, queryId)).status, 403);
-    assert.equal((await comment(legalAmbassador, queryBlog.id, queryId)).status, 403);
-    // …but anyone approved can ask their own query.
-    assert.equal((await comment(legalAmbassador, queryBlog.id, null, 'Me too?')).status, 201);
-
-    const answer = await comment(techAmbassador, queryBlog.id, queryId, 'SQL first.');
-    assert.equal(answer.status, 201);
-    assert.equal((await comment(admin, queryBlog.id, queryId, 'Agreed.')).status, 201);
-    // The asker can reply anywhere under their own query, including to an answer.
-    assert.equal(
-      (await comment(member, queryBlog.id, answer.body.comment.id, 'Thanks!')).status,
-      201,
-    );
-
-    const list = await app.get<{ queryBlogs: QueryBlogDto[] }>('/query-blogs');
-    assert.equal(list.body.queryBlogs[0]?.queryCount, 2);
   });
 
   it('keeps allowed formatting, drops unknown attributes and refuses unsafe content', async () => {
@@ -376,16 +325,10 @@ describe('blogs, Query Blogs and comments API', { skip: skipWithoutDatabase }, (
     const reply = (await comment(member, second.id, null, 'Another of mine')).body.comment;
 
     assert.equal((await app.get('/me/blogs')).status, 401);
-    const blogs = await app.get<{ blogs: (BlogDto & { type: string })[] }>(
-      '/me/blogs',
-      await as(member),
-    );
+    const blogs = await app.get<{ blogs: BlogDto[] }>('/me/blogs', await as(member));
     assert.deepEqual(
-      blogs.body.blogs.map((b) => [b.id, b.type]),
-      [
-        [second.id, 'discussion'],
-        [first.id, 'discussion'],
-      ],
+      blogs.body.blogs.map((b) => b.id),
+      [second.id, first.id],
     );
 
     const comments = await app.get<{

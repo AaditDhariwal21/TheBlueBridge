@@ -7,7 +7,7 @@ export const ADMIN_SECTIONS = [
   { to: ADMIN_PATH, label: 'Overview', end: true },
   { to: `${ADMIN_PATH}/members`, label: 'Community Directory', end: false },
   { to: `${ADMIN_PATH}/category-requests`, label: 'Category requests', end: false },
-  { to: `${ADMIN_PATH}/query-blogs`, label: 'Query Blogs', end: false },
+  { to: `${ADMIN_PATH}/query-topics`, label: 'Query topics', end: false },
   { to: `${ADMIN_PATH}/activity`, label: 'Activity log', end: false },
 ] as const;
 
@@ -31,8 +31,8 @@ export const ACTION_LABELS: Record<AdminAction, { verb: string; filter: string }
     verb: 'did not approve a category request from ambassador',
     filter: 'Category change not approved',
   },
-  query_blog_created: { verb: 'started the Query Blog', filter: 'Query Blog started' },
-  query_blog_deleted: { verb: 'removed the Query Blog', filter: 'Query Blog removed' },
+  query_topic_created: { verb: 'started the query topic', filter: 'Query topic started' },
+  query_topic_deleted: { verb: 'removed the query topic', filter: 'Query topic removed' },
 };
 
 const LIST = new Intl.ListFormat('en', { type: 'conjunction' });

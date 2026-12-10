@@ -159,7 +159,7 @@ On a filled (navy) chip the dot gets a paper ring so black stays visible.
 | `--tracking-caps` **[new]** | Inter             | 0.18em                        |                                                  | Small-caps eyebrows (echoes the image's spaced sub-line) |
 
 Reading measure: reference paragraphs cap at `64rem` (≈150 characters, too long).
-Blog articles and Query Blogs fill the page column (the title, author block, body and comments
+Blog articles and query pages fill the page column (the title, author block, body and comments
 share one width); the body is `--text-reading` (1.125rem / 1.75 line height).
 
 Justified prose (Home mission and pillars) uses the `text-justified` utility in `index.css`:
@@ -252,11 +252,13 @@ wrapping. Checked at 320, 360, 390, 768 and 1280 px.
 The Blogs pages follow the site's shape rule: every container, input and button is a square
 rectangle with a 1px `--color-border` hairline (cards, both side panels, the search box, the
 comment box, secondary `subtle` buttons) and no shadow. Comments sit on the page itself, below
-a rule, on blogs and Query Blogs alike. Only category tags and filter
+a rule, on blogs and queries alike. Only category tags and filter
 chips (`rounded-full`), avatars and dots are round. Navy is the only strong colour: category
 tints appear only on chips and dots. Every display title is Playfair 600 in
 `--color-primary`, balanced: the page heading (32px), card titles (22px on desktop), side
-panel headings (22px), Query Blog titles (18px).
+panel headings (22px), a blog's or query's title on its page (`--text-h1`). Queries (`/queries`) follows the
+same rules: square cards, tabs and badges (visibility and status, in words and icons, never
+colour alone), round category and filter chips.
 
 Extra tokens: `--container-blogs` (93rem: the three columns from 1280px, wider than the
 navbar's `--container-page`); `--color-text-secondary` (`slate-700 #454d61`, 8.4:1 on white, feed excerpts);

@@ -24,7 +24,7 @@ export function Header() {
         {/* The bell sits by the account link on wide screens, by the menu button on phones. */}
         <div className="flex items-center gap-1 sm:gap-3 md:gap-5">
           <nav aria-label="Main" className="hidden sm:block">
-            <ul className="flex items-center gap-6 text-sm md:gap-8">
+            <ul className="flex items-center gap-3.5 text-sm md:gap-8">
               {NAV_LINKS.map((link) => (
                 <li key={link.to}>
                   <NavItem {...link} />

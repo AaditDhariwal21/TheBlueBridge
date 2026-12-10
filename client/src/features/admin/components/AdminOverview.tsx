@@ -21,14 +21,14 @@ const QUICK_LINKS = [
     text: 'Ambassadors asking to change their categories: approve or reject.',
   },
   {
-    to: `${ADMIN_PATH}/query-blogs`,
-    title: 'Query Blogs',
-    text: 'Start a category’s Query Blog, or remove one.',
+    to: `${ADMIN_PATH}/query-topics`,
+    title: 'Query topics',
+    text: 'Start a category’s topic for queries, or remove one.',
   },
   {
     to: `${ADMIN_PATH}/activity`,
     title: 'Activity log',
-    text: 'Every approval and Query Blog change, with who did it and why.',
+    text: 'Every approval and query topic change, with who did it and why.',
   },
 ] as const;
 

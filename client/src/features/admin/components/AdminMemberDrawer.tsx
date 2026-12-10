@@ -19,6 +19,7 @@ import { AuthorActivity } from '../../blogs/components/mine/MyActivity';
 import { RelativeTime } from '../../blogs/components/shared/RelativeTime';
 import { plural } from '../../blogs/lib/text';
 import { useBlogActor } from '../../blogs/state/viewer';
+import { MemberQueries } from '../../queries/components/QueryActivity';
 import { MemberPanel, PanelSection } from '../../members/components/MemberPanel';
 import { ProfileDetails } from '../../members/components/ProfileDetails';
 import { RoleLabel } from '../../members/components/RoleLabel';
@@ -240,6 +241,10 @@ function MemberRecord({ id, onChanged }: { id: string; onChanged: (member: Admin
 
       <PanelSection title="Blogs and comments">
         <AuthorActivity authorId={member.id} />
+      </PanelSection>
+
+      <PanelSection title="Queries">
+        <MemberQueries authorId={member.id} />
       </PanelSection>
 
       <PanelSection title="Invited by">

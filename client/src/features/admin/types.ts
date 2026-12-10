@@ -51,14 +51,14 @@ export type AdminAction =
   | 'ambassador_demoted'
   | 'category_request_approved'
   | 'category_request_rejected'
-  | 'query_blog_created'
-  | 'query_blog_deleted';
+  | 'query_topic_created'
+  | 'query_topic_deleted';
 
 export interface AdminActionEntry {
   id: string;
   action: AdminAction;
   admin: { id: string; name: string };
-  target: { type: 'user' | 'blog'; id: string; label: string };
+  target: { type: 'user' | 'query_topic'; id: string; label: string };
   /** The note or reason the admin gave, if any. */
   reason: string | null;
   /**

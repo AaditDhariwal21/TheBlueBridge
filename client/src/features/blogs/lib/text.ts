@@ -28,3 +28,10 @@ export function plural(count: number, one: string, many: string): string {
 export function keepDashTogether(title: string): string {
   return title.replace(/ ([-–—]) /g, ' $1 ');
 }
+
+/** The start of a text, on one line; if it is too long, cut between words with an ellipsis. */
+export function summarise(text: string, maxLength: number): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  if (line.length <= maxLength) return line;
+  return `${line.slice(0, maxLength - 1).replace(/\s+\S*$/, '')}…`;
+}

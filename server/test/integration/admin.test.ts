@@ -2,14 +2,20 @@ import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 
 import type { AdminActionDto } from '../../src/features/adminLog/adminLog.service.ts';
-import type { QueryBlogDto } from '../../src/features/blogs/blogs.service.ts';
 import type {
   AdminMemberDto,
   AdminMemberSummaryDto,
 } from '../../src/features/members/members.service.ts';
+import type { QueryDto, QueryTopicDto } from '../../src/features/queries/queries.service.ts';
 import type { ReferralsDto } from '../../src/features/referrals/referrals.service.ts';
 import { createTestDatabase, skipWithoutDatabase, type TestDatabase } from '../support/database.ts';
-import { categoryId, insertComment, insertUser, type TestUser } from '../support/fixtures.ts';
+import {
+  categoryId,
+  insertQuery,
+  insertReply,
+  insertUser,
+  type TestUser,
+} from '../support/fixtures.ts';
 import { startTestApp, type TestApp, type TestResponse } from '../support/testApp.ts';
 import { createTokenKit } from '../support/tokens.ts';
 
@@ -92,15 +98,15 @@ describe('admin panel API', { skip: skipWithoutDatabase }, () => {
 
   /** Every admin endpoint, with a request that would succeed for an admin. */
   function everyEndpoint(token?: string): Promise<TestResponse<unknown>>[] {
-    const queryBlog = { categoryId: tech, title: 'Tech questions', description: 'Ask about tech.' };
+    const topic = { categoryId: tech, title: 'Tech questions', description: 'Ask about tech.' };
     return [
       app.get('/admin/overview', token),
       app.get('/admin/members', token),
       app.get(`/admin/members/${applicant.id}`, token),
       app.get(`/admin/members/${member.id}/referrals`, token),
       app.post(`/admin/members/${applicant.id}/approve`, {}, token),
-      app.post('/admin/query-blogs', queryBlog, token),
-      app.del(`/admin/query-blogs/${crypto.randomUUID()}`, token),
+      app.post('/admin/query-topics', topic, token),
+      app.del(`/admin/query-topics/${crypto.randomUUID()}`, token),
       app.get('/admin/action-logs', token),
       app.get('/admin/no-such-endpoint', token),
     ];
@@ -286,61 +292,85 @@ describe('admin panel API', { skip: skipWithoutDatabase }, () => {
     assert.deepEqual(await logEntries(), []);
   });
 
-  /* --------------------------------------------------------- Query Blogs */
+  /* ------------------------------------------------------------- topics */
 
-  it('starts a Query Blog and logs it; a duplicate is 409 and logs nothing', async () => {
+  it('starts a topic and logs it; a duplicate is 409 and logs nothing', async () => {
     const token = await as(admin);
     const body = { categoryId: tech, title: 'Tech questions', description: 'Ask about tech.' };
-    const created = await app.post<{ queryBlog: QueryBlogDto }>('/admin/query-blogs', body, token);
+    const created = await app.post<{ topic: QueryTopicDto }>('/admin/query-topics', body, token);
     assert.equal(created.status, 201);
+    assert.equal(created.body.topic.category.name, 'Tech');
+    assert.equal(created.body.topic.hasAmbassadors, true);
 
-    const duplicate = await app.post('/admin/query-blogs', { ...body, title: 'Again' }, token);
+    const duplicate = await app.post('/admin/query-topics', { ...body, title: 'Again' }, token);
     assert.equal(duplicate.status, 409);
     assert.equal(duplicate.body.error.code, 'CONFLICT');
 
-    // The original route is logged the same way.
-    const viaOldRoute = await app.post<{ queryBlog: QueryBlogDto }>(
-      '/query-blogs',
+    const finance_ = await app.post<{ topic: QueryTopicDto }>(
+      '/admin/query-topics',
       { categoryId: finance, title: 'Money matters', description: 'Ask about money.' },
       token,
     );
-    assert.equal(viaOldRoute.status, 201);
+    assert.equal(finance_.status, 201);
+    // Nobody covers Finance yet: askers are told, and can still ask (admins answer).
+    assert.equal(finance_.body.topic.hasAmbassadors, false);
 
     assert.deepEqual(
-      (await logEntries()).map((e) => [e.action, e.target.id, e.target.label]),
+      (await logEntries()).map((e) => [e.action, e.target.type, e.target.id, e.target.label]),
       [
-        ['query_blog_created', viaOldRoute.body.queryBlog.id, 'Money matters'],
-        ['query_blog_created', created.body.queryBlog.id, 'Tech questions'],
+        ['query_topic_created', 'query_topic', finance_.body.topic.id, 'Money matters'],
+        ['query_topic_created', 'query_topic', created.body.topic.id, 'Tech questions'],
       ],
     );
+    // No public route starts one.
+    assert.equal((await app.post('/query-topics', body, token)).status, 404);
   });
 
-  it('removes a Query Blog with its queries, logs the reason, and frees the category', async () => {
+  it('removes a topic with all its queries, private ones included, logs it, frees the category', async () => {
     const token = await as(admin);
     const body = { categoryId: tech, title: 'Tech questions', description: 'Ask about tech.' };
-    const { queryBlog } = (
-      await app.post<{ queryBlog: QueryBlogDto }>('/admin/query-blogs', body, token)
-    ).body;
-    await insertComment(t.db, { blogId: queryBlog.id, authorId: member.id });
+    const { topic } = (await app.post<{ topic: QueryTopicDto }>('/admin/query-topics', body, token))
+      .body;
+    const publicQuery = await insertQuery(t.db, {
+      topicId: topic.id,
+      authorId: member.id,
+      visibility: 'public',
+    });
+    const privateQuery = await insertQuery(t.db, {
+      topicId: topic.id,
+      authorId: member.id,
+      visibility: 'private',
+    });
+    await insertReply(t.db, { queryId: privateQuery, authorId: ambassador.id });
 
-    const tooLong = await app.del(`/admin/query-blogs/${queryBlog.id}`, token, {
+    const tooLong = await app.del(`/admin/query-topics/${topic.id}`, token, {
       reason: 'x'.repeat(501),
     });
     assert.equal(tooLong.status, 400);
 
-    const removed = await app.del(`/admin/query-blogs/${queryBlog.id}`, token, {
+    const removed = await app.del(`/admin/query-topics/${topic.id}`, token, {
       reason: 'Merged into Finance',
     });
     assert.equal(removed.status, 204);
-    assert.equal((await app.get(`/query-blogs/${queryBlog.id}`)).status, 404);
-    assert.equal((await app.get(`/blogs/${queryBlog.id}/comments`)).status, 404);
-    assert.equal((await app.del(`/admin/query-blogs/${queryBlog.id}`, token)).status, 404);
+    for (const id of [publicQuery, privateQuery]) {
+      assert.equal((await app.get(`/queries/${id}`, token)).status, 404);
+      assert.equal((await app.get(`/queries/${id}`, await as(member))).status, 404);
+    }
+    for (const visibility of ['public', 'private']) {
+      const list = await app.get<{ queries: QueryDto[] }>(
+        `/queries?visibility=${visibility}`,
+        token,
+      );
+      assert.deepEqual(list.body.queries, []);
+    }
+    assert.equal((await app.get(`/queries?topicId=${topic.id}`, token)).status, 404);
+    assert.equal((await app.del(`/admin/query-topics/${topic.id}`, token)).status, 404);
 
-    // Soft delete, like every blog removal: the rows stay, marked with who and when.
+    // Soft delete: the rows stay, marked with who and when, until the purge.
     const row = await t.db
-      .selectFrom('blogs')
+      .selectFrom('query_topics')
       .select(['deleted_at', 'deleted_by'])
-      .where('blog_id', '=', queryBlog.id)
+      .where('topic_id', '=', topic.id)
       .executeTakeFirstOrThrow();
     assert.notEqual(row.deleted_at, null);
     assert.equal(row.deleted_by, admin.id);
@@ -348,12 +378,12 @@ describe('admin panel API', { skip: skipWithoutDatabase }, () => {
     const [entry] = await logEntries();
     assert.deepEqual(
       [entry?.action, entry?.target.id, entry?.target.label, entry?.reason],
-      ['query_blog_deleted', queryBlog.id, 'Tech questions', 'Merged into Finance'],
+      ['query_topic_deleted', topic.id, 'Tech questions', 'Merged into Finance'],
     );
-    assert.equal((await app.post('/admin/query-blogs', body, token)).status, 201);
+    assert.equal((await app.post('/admin/query-topics', body, token)).status, 201);
   });
 
-  it('only removes Query Blogs through the admin endpoint', async () => {
+  it('removes only topics through the topic endpoint', async () => {
     const token = await as(admin);
     const discussion = await app.post<{ blog: { id: string } }>(
       '/blogs',
@@ -368,10 +398,10 @@ describe('admin panel API', { skip: skipWithoutDatabase }, () => {
       token,
     );
     assert.equal(
-      (await app.del(`/admin/query-blogs/${discussion.body.blog.id}`, token)).status,
+      (await app.del(`/admin/query-topics/${discussion.body.blog.id}`, token)).status,
       404,
     );
-    assert.equal((await app.del('/admin/query-blogs/not-a-uuid', token)).status, 404);
+    assert.equal((await app.del('/admin/query-topics/not-a-uuid', token)).status, 404);
   });
 
   /* -------------------------------------------------------- activity log */
@@ -384,7 +414,7 @@ describe('admin panel API', { skip: skipWithoutDatabase }, () => {
     await approve(applicant, admin);
     await approve(applyingAmbassador, secondAdmin);
     const body = { categoryId: tech, title: 'Tech questions', description: 'Ask about tech.' };
-    await app.post('/admin/query-blogs', body, await as(secondAdmin));
+    await app.post('/admin/query-topics', body, await as(secondAdmin));
 
     const token = await as(admin);
     const seen: string[] = [];
@@ -395,7 +425,7 @@ describe('admin panel API', { skip: skipWithoutDatabase }, () => {
       seen.push(...res.body.entries.map((e) => e.action));
       cursor = res.body.nextCursor;
     } while (cursor !== null);
-    assert.deepEqual(seen, ['query_blog_created', 'ambassador_approved', 'member_approved']);
+    assert.deepEqual(seen, ['query_topic_created', 'ambassador_approved', 'member_approved']);
 
     const actions = async (query: string) =>
       (await app.get<LogPage>(`/admin/action-logs?${query}`, token)).body.entries.map(
@@ -403,9 +433,10 @@ describe('admin panel API', { skip: skipWithoutDatabase }, () => {
       );
     assert.deepEqual(await actions('action=member_approved'), ['member_approved']);
     assert.deepEqual(await actions(`adminId=${secondAdmin.id}`), [
-      'query_blog_created',
+      'query_topic_created',
       'ambassador_approved',
     ]);
+    assert.deepEqual(await actions('action=query_topic_created'), ['query_topic_created']);
     assert.deepEqual(await actions(`adminId=${secondAdmin.id}&action=member_approved`), []);
 
     for (const bad of ['action=member_suspended', 'adminId=nope', 'cursor=bm9wZQ']) {

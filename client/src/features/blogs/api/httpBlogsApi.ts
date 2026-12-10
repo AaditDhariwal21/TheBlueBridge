@@ -2,16 +2,7 @@ import { ApiError, apiRequest } from '../../../lib/api';
 import { getAccessToken } from '../../auth/session';
 import type { Category } from '../../categories/types';
 import type { RichDoc } from '../model/richText';
-import type {
-  Blog,
-  Comment,
-  CommentSubject,
-  MyBlog,
-  MyComment,
-  Page,
-  QueryBlog,
-  User,
-} from '../model/types';
+import type { Blog, Comment, MyComment, Page, User } from '../model/types';
 import type { BlogsApi } from './contract';
 
 /* Wire shapes (server/src/features/blogs and comments). */
@@ -34,15 +25,6 @@ interface BlogDto {
   createdAt: string;
   readTimeMinutes: number;
   commentCount: number;
-}
-
-interface QueryBlogDto {
-  id: string;
-  title: string;
-  description: string;
-  category: Category;
-  queryCount: number;
-  lastActivityAt: string;
 }
 
 interface CommentDto {
@@ -75,28 +57,15 @@ const toBlog = (dto: BlogDto): Blog => ({
   commentCount: dto.commentCount,
 });
 
-const toQueryBlog = (dto: QueryBlogDto): QueryBlog => ({
+const toComment = (dto: CommentDto): Comment => ({
   id: dto.id,
-  title: dto.title,
-  description: dto.description,
-  category: dto.category,
-  queryCount: dto.queryCount,
-  lastActivityAt: dto.lastActivityAt,
-});
-
-const toComment = (subject: CommentSubject, dto: CommentDto): Comment => ({
-  id: dto.id,
-  subject,
   parentId: dto.parentId,
   author: dto.author && toUser(dto.author),
+  authorRole: null,
   body: dto.body,
   removed: dto.removed,
   createdAt: dto.createdAt,
 });
-
-/** Discussion blogs and Query Blogs are both blogs to the API. */
-const blogIdOf = (subject: CommentSubject) =>
-  subject.kind === 'blog' ? subject.blogId : subject.queryBlogId;
 
 const path = (...parts: string[]) => '/' + parts.map(encodeURIComponent).join('/');
 
@@ -137,18 +106,15 @@ async function write(method: 'POST' | 'DELETE', url: string, body?: unknown): Pr
 }
 
 /** One author's blogs (signed-in requests: the viewer's own, or a member's on their profile). */
-async function blogsBy(url: string, signal?: AbortSignal): Promise<Page<MyBlog>> {
+async function blogsBy(url: string, signal?: AbortSignal): Promise<Page<Blog>> {
   const data = (await apiRequest(url, { token: await getAccessToken(), signal })) as {
-    blogs: (BlogDto & { type: MyBlog['type'] })[];
+    blogs: BlogDto[];
     nextCursor: string | null;
   };
-  return {
-    items: data.blogs.map((dto) => ({ ...toBlog(dto), type: dto.type })),
-    nextCursor: data.nextCursor,
-  };
+  return { items: data.blogs.map(toBlog), nextCursor: data.nextCursor };
 }
 
-/** One author's comments, queries and replies, with the blog each is on. */
+/** One author's comments and replies, with the blog each is on. */
 async function commentsBy(url: string, signal?: AbortSignal): Promise<Page<MyComment>> {
   const data = (await apiRequest(url, { token: await getAccessToken(), signal })) as {
     comments: MyComment[];
@@ -182,48 +148,23 @@ export const httpBlogsApi: BlogsApi = {
     await write('DELETE', path('blogs', id));
   },
 
-  async listComments(subject, signal) {
-    const data = (await apiRequest(path('blogs', blogIdOf(subject), 'comments'), {
-      signal,
-    })) as {
+  async listComments(blogId, signal) {
+    const data = (await apiRequest(path('blogs', blogId, 'comments'), { signal })) as {
       comments: CommentDto[];
     };
-    return data.comments.map((dto) => toComment(subject, dto));
+    return data.comments.map(toComment);
   },
 
-  async createComment({ subject, parentId, body }) {
-    const data = (await write('POST', path('blogs', blogIdOf(subject), 'comments'), {
+  async createComment({ blogId, parentId, body }) {
+    const data = (await write('POST', path('blogs', blogId, 'comments'), {
       parentId,
       body,
     })) as { comment: CommentDto };
-    return toComment(subject, data.comment);
+    return toComment(data.comment);
   },
 
-  async deleteComment(subject, commentId) {
-    await write('DELETE', path('blogs', blogIdOf(subject), 'comments', commentId));
-  },
-
-  async listQueryBlogs(signal) {
-    const data = (await apiRequest('/query-blogs', { signal })) as {
-      queryBlogs: QueryBlogDto[];
-    };
-    return data.queryBlogs.map(toQueryBlog);
-  },
-
-  async getQueryBlog(id, signal) {
-    const data = await orNull(
-      apiRequest(path('query-blogs', id), { signal }) as Promise<{ queryBlog: QueryBlogDto }>,
-    );
-    return data && toQueryBlog(data.queryBlog);
-  },
-
-  async createQueryBlog(input) {
-    const data = (await write('POST', '/admin/query-blogs', input)) as { queryBlog: QueryBlogDto };
-    return toQueryBlog(data.queryBlog);
-  },
-
-  async deleteQueryBlog(id, reason) {
-    await write('DELETE', path('admin', 'query-blogs', id), { reason });
+  async deleteComment(blogId, commentId) {
+    await write('DELETE', path('blogs', blogId, 'comments', commentId));
   },
 
   listMyBlogs: (page, signal) => blogsBy(`/me/blogs?${pageQuery(page)}`, signal),

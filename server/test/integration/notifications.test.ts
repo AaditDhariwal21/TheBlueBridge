@@ -18,6 +18,7 @@ import {
   categoryId,
   insertBlog,
   insertComment,
+  insertTopic,
   insertUser,
   uniqueEmail,
   type TestUser,
@@ -49,7 +50,7 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
   let techAmb: TestUser;
   let financeAmb: TestUser;
   let blog: string;
-  let techQueryBlog: string;
+  let techTopic: string;
 
   before(async () => {
     t = await createTestDatabase();
@@ -80,10 +81,9 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
       referredBy: admin,
     });
     blog = await insertBlog(t.db, { authorId: author.id, categoryIds: [tech], title: 'On craft' });
-    techQueryBlog = await insertBlog(t.db, {
-      authorId: admin.id,
-      type: 'query',
-      categoryIds: [tech],
+    techTopic = await insertTopic(t.db, {
+      categoryId: tech,
+      createdBy: admin.id,
       title: 'Ask Tech',
     });
     app = await startTestApp({
@@ -106,16 +106,41 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
     assert.equal(res.status, 201, JSON.stringify(res.body));
     return res.body.comment.id;
   };
+  const ask = async (user: TestUser, visibility: 'public' | 'private' = 'public') => {
+    const res = await app.post<{ query: { id: string } }>(
+      '/queries',
+      { topicId: techTopic, visibility, body: 'A secret question' },
+      await as(user),
+    );
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.query.id;
+  };
+  const reply = async (user: TestUser, queryId: string, parentId: string | null = null) => {
+    const res = await app.post<{ reply: { id: string } }>(
+      `/queries/${queryId}/replies`,
+      { body: 'A secret answer', parentId },
+      await as(user),
+    );
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    return res.body.reply.id;
+  };
+  const removeCategories = (user: TestUser) =>
+    t.db.deleteFrom('user_categories').where('user_id', '=', user.id).execute();
   const list = async (user: TestUser) => {
-    const res = await app.get<Page>('/me/notifications', await as(user));
+    const res = await app.get<Page>('/me/notifications?include=queries', await as(user));
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return res.body.notifications;
   };
   const unread = async (user: TestUser) =>
-    (await app.get<{ count: number }>('/me/notifications/unread-count', await as(user))).body.count;
+    (
+      await app.get<{ count: number }>(
+        '/me/notifications/unread-count?include=queries',
+        await as(user),
+      )
+    ).body.count;
   const markRead = async (user: TestUser, shown: NotificationDto[]) =>
     app.post<{ count: number }>(
-      '/me/notifications/read',
+      '/me/notifications/read?include=queries',
       { notifications: shown.map(({ id, version }) => ({ id, version })) },
       await as(user),
     );
@@ -143,9 +168,9 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
     assert.equal(only.read, false);
     assert.equal(only.available, true);
     assert.deepEqual(only.target, {
+      kind: 'blog',
       blogId: blog,
       blogTitle: 'On craft',
-      blogType: 'discussion',
       commentId: null,
     });
     assert.equal(await unread(author), 1);
@@ -227,8 +252,13 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
     await comment(otherReader, blog, top);
     assert.deepEqual(types(await list(reader)), ['comment_reply:1']);
     assert.deepEqual(types(await list(author)), ['blog_comment:2']);
-    const [reply] = await list(reader);
-    assert.equal(reply?.target?.commentId, top);
+    const [replied] = await list(reader);
+    assert.deepEqual(replied?.target, {
+      kind: 'blog',
+      blogId: blog,
+      blogTitle: 'On craft',
+      commentId: top,
+    });
 
     // The blog's author replying to a comment on her blog: the commenter hears it once.
     await comment(author, blog, top);
@@ -239,23 +269,31 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
     assert.deepEqual(types(await list(author)), ['blog_comment:2', 'comment_reply:1']);
   });
 
-  it('tells a category’s ambassadors about new queries, folded per Query Blog', async () => {
-    await comment(reader, techQueryBlog);
-    await comment(otherReader, techQueryBlog);
-    assert.deepEqual(types(await list(techAmb)), ['new_query:2']);
-    // Other categories' ambassadors, members and the Query Blog's starter hear nothing.
+  /* ------------------------------------------------------------------- queries */
+
+  it('tells a topic’s ambassadors about new queries, folded per topic, private ones apart', async () => {
+    await ask(reader);
+    await ask(otherReader);
+    await ask(reader, 'private');
+    assert.deepEqual(types(await list(techAmb)), ['new_private_query:1', 'new_query:2']);
+    // Other categories' ambassadors, members and admins hear nothing.
     for (const user of [financeAmb, author, admin]) assert.deepEqual(types(await list(user)), []);
 
     // An ambassador asking in her own category is not told about her own query.
-    await comment(techAmb, techQueryBlog);
-    assert.deepEqual(types(await list(techAmb)), ['new_query:2']);
-    const [item] = await list(techAmb);
-    assert.deepEqual(item?.target, {
-      blogId: techQueryBlog,
-      blogTitle: 'Ask Tech',
-      blogType: 'query',
-      commentId: null,
-    });
+    await ask(techAmb);
+    await ask(techAmb, 'private');
+    assert.deepEqual(types(await list(techAmb)), ['new_private_query:1', 'new_query:2']);
+    const items = await list(techAmb);
+    const category = { id: tech, name: 'Tech', color: 'blue' };
+    assert.deepEqual(
+      items.map((n) => n.target),
+      [
+        { kind: 'topic', topicId: techTopic, category },
+        { kind: 'topic', topicId: techTopic, category },
+      ],
+    );
+    // Never any text of a query.
+    assert.equal(JSON.stringify(items).includes('secret'), false);
   });
 
   it('skips ambassadors who are no longer approved, in one statement for all', async () => {
@@ -265,8 +303,8 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
       categories: ['Tech'],
       status: 'suspended',
     });
-    await comment(reader, techQueryBlog);
-    assert.deepEqual(types(await list(second)), ['new_query:1']);
+    await ask(reader, 'private');
+    assert.deepEqual(types(await list(second)), ['new_private_query:1']);
     const forSuspended = await t.db
       .selectFrom('notifications')
       .select('notification_id')
@@ -276,20 +314,80 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
   });
 
   it('tells the asker about replies to her query, and an answerer about replies to her answer', async () => {
-    const query = await comment(reader, techQueryBlog);
-    const answer = await comment(techAmb, techQueryBlog, query);
-    assert.deepEqual(types(await list(reader)), ['query_reply:1']);
-    const [item] = await list(reader);
-    assert.equal(item?.target?.commentId, query);
-    assert.equal(item.target.blogType, 'query');
+    for (const visibility of ['public', 'private'] as const) {
+      await t.db.deleteFrom('notifications').execute();
+      const query = await ask(reader, visibility);
+      const answer = await reply(techAmb, query);
+      assert.deepEqual(types(await list(reader)), ['query_reply:1']);
+      const [item] = await list(reader);
+      assert.deepEqual(item?.target, {
+        kind: 'query',
+        queryId: query,
+        visibility,
+        category: { id: tech, name: 'Tech', color: 'blue' },
+        replyId: null,
+      });
+      assert.equal(JSON.stringify(item).includes('secret'), false);
 
-    await comment(reader, techQueryBlog, answer); // the asker answers the ambassador
-    assert.deepEqual(types(await list(techAmb)), ['comment_reply:1', 'new_query:1']);
-    assert.deepEqual(types(await list(reader)), ['query_reply:1']);
+      await reply(reader, query, answer); // the asker answers the ambassador
+      assert.deepEqual(types(await list(techAmb)), [
+        'answer_reply:1',
+        `new_${visibility === 'private' ? 'private_' : ''}query:1`,
+      ]);
+      assert.deepEqual(types(await list(reader)), ['query_reply:1']);
+      const replied = (await list(techAmb)).find((n) => n.type === 'answer_reply');
+      assert.equal(replied?.target?.kind === 'query' && replied.target.replyId, answer);
 
-    await comment(admin, techQueryBlog, answer); // a reply deep in her query's thread
-    assert.deepEqual(types(await list(reader)), ['query_reply:2']);
-    assert.deepEqual(types(await list(techAmb)), ['comment_reply:2', 'new_query:1']);
+      await reply(admin, query, answer); // a reply deep in her query's thread
+      assert.deepEqual(types(await list(reader)), ['query_reply:2']);
+      assert.equal((await list(techAmb)).find((n) => n.type === 'answer_reply')?.count, 2);
+    }
+  });
+
+  it('tells nobody about a private query they may no longer see, and hides what they had', async () => {
+    const query = await ask(reader, 'private');
+    const answer = await reply(techAmb, query);
+    assert.deepEqual(types(await list(techAmb)), ['new_private_query:1']);
+    assert.equal(await unread(techAmb), 1);
+
+    // The ambassador loses Tech: the notification is hidden, and not counted, at once.
+    await removeCategories(techAmb);
+    assert.deepEqual(await list(techAmb), []);
+    assert.equal(await unread(techAmb), 0);
+
+    // A reply to her answer is not even written for her.
+    await reply(reader, query, answer);
+    const forHer = await t.db
+      .selectFrom('notifications')
+      .select('type')
+      .where('recipient_id', '=', techAmb.id)
+      .execute();
+    assert.deepEqual(
+      forHer.map((n) => n.type),
+      ['new_private_query'],
+    );
+
+    // Given Tech back, she sees it again; suspended, she does not.
+    await t.db
+      .insertInto('user_categories')
+      .values({ user_id: techAmb.id, cat_id: tech })
+      .execute();
+    assert.deepEqual(types(await list(techAmb)), ['new_private_query:1']);
+    await t.db
+      .updateTable('users')
+      .set({ status: 'suspended' })
+      .where('user_id', '=', techAmb.id)
+      .execute();
+    assert.deepEqual(await list(techAmb), []);
+    assert.equal(await unread(techAmb), 0);
+  });
+
+  it('keeps a public query’s notifications for everyone who received them', async () => {
+    const query = await ask(reader);
+    const answer = await reply(techAmb, query);
+    await removeCategories(techAmb);
+    await reply(reader, query, answer);
+    assert.deepEqual(types(await list(techAmb)), ['answer_reply:1', 'new_query:1']);
   });
 
   /* ------------------------------------------------------------------- reading */
@@ -306,6 +404,31 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
     assert.deepEqual([row?.count, row?.read], [2, false]);
 
     assert.equal((await markRead(author, await list(author))).body.count, 0);
+  });
+
+  it('shows notifications about Queries only to clients that ask for them', async () => {
+    const queryId = await ask(author, 'private');
+    await reply(techAmb, queryId);
+    await comment(reader, blog);
+    const types = async (user: TestUser, query: string) => {
+      const res = await app.get<Page>(`/me/notifications${query}`, await as(user));
+      assert.equal(res.status, 200);
+      const count = await app.get<{ count: number }>(
+        `/me/notifications/unread-count${query}`,
+        await as(user),
+      );
+      return [res.body.notifications.map((n) => n.type), count.body.count] as const;
+    };
+    // A tab opened before Queries shipped: nothing it can't show.
+    assert.deepEqual(await types(author, ''), [['blog_comment'], 1]);
+    assert.deepEqual(await types(techAmb, ''), [[], 0]);
+    assert.deepEqual(await types(author, '?include=queries'), [['blog_comment', 'query_reply'], 2]);
+    assert.deepEqual(await types(techAmb, '?include=queries'), [['new_private_query'], 1]);
+    for (const query of ['?include=all', '?include=queries&x=1']) {
+      assert.equal((await app.get(`/me/notifications${query}`, await as(author))).status, 400);
+      const count = await app.get(`/me/notifications/unread-count${query}`, await as(author));
+      assert.equal(count.status, 400);
+    }
   });
 
   it('never reads or marks anyone else’s notifications', async () => {
@@ -353,7 +476,7 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
       ...first.body.notifications,
       ...second.body.notifications,
       ...third.body.notifications,
-    ].map((n) => n.target?.blogTitle);
+    ].map((n) => (n.target?.kind === 'blog' ? n.target.blogTitle : null));
     assert.deepEqual(titles, ['Blog 5', 'Blog 4', 'Blog 3', 'Blog 2', 'Blog 1']);
     assert.equal(third.body.nextCursor, null);
   });
@@ -375,6 +498,24 @@ describe('notifications', { skip: skipWithoutDatabase }, () => {
     const [onBlog] = await list(author);
     assert.deepEqual([onBlog?.available, onBlog?.target], [false, null]);
     assert.equal(JSON.stringify(onBlog).includes('On craft'), false);
+  });
+
+  it('shows a removed query, reply or topic as no longer available', async () => {
+    const query = await ask(reader, 'private');
+    const answer = await reply(techAmb, query);
+    await reply(reader, query, answer);
+    const adminToken = await as(admin);
+    assert.equal((await app.del(`/queries/${query}/replies/${answer}`, adminToken)).status, 204);
+    const [onAnswer] = (await list(techAmb)).filter((n) => n.type === 'answer_reply');
+    assert.deepEqual([onAnswer?.available, onAnswer?.target], [false, null]);
+
+    assert.equal((await app.del(`/queries/${query}`, adminToken)).status, 204);
+    const [onQuery] = await list(reader);
+    assert.deepEqual([onQuery?.available, onQuery?.target], [false, null]);
+
+    assert.equal((await app.del(`/admin/query-topics/${techTopic}`, adminToken)).status, 204);
+    const [onTopic] = (await list(techAmb)).filter((n) => n.type === 'new_private_query');
+    assert.deepEqual([onTopic?.available, onTopic?.target], [false, null]);
   });
 
   it('goes when the purge removes its target for good', async () => {

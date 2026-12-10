@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { usePageHead } from '../app/head';
@@ -8,16 +8,22 @@ import { DeadEnd } from '../components/ui/DeadEnd';
 import { StateMessage } from '../components/ui/StateMessage';
 import { buttonClasses, dangerTextClasses } from '../components/ui/buttonClasses';
 import { useToast } from '../components/ui/toast';
-import { canModerate } from '../features/auth/permissions';
-import { BlogArticle, BlogArticleSkeleton } from '../features/blogs/components/article/BlogArticle';
+import { canComment, canModerate } from '../features/auth/permissions';
+import { ArticleSkeleton } from '../features/blogs/components/article/ArticleSkeleton';
+import { BlogArticle } from '../features/blogs/components/article/BlogArticle';
 import { ReadingProgress } from '../features/blogs/components/article/ReadingProgress';
 import { CommentsSection } from '../features/blogs/components/comments/CommentsSection';
-import { BLOG_COMMENTS_COPY } from '../features/blogs/components/comments/threadContext';
+import {
+  BLOG_COMMENTS_COPY,
+  type CommentTag,
+} from '../features/blogs/components/comments/threadContext';
 import { BackLink } from '../features/blogs/components/shared/BackLink';
 import { BlogsLayout } from '../features/blogs/components/shared/BlogsLayout';
+import { JoinPrompt } from '../features/blogs/components/shared/JoinPrompt';
 import { BLOGS_PATH } from '../features/blogs/lib/paths';
-import type { Blog } from '../features/blogs/model/types';
-import { useBlog, useDeleteBlog } from '../features/blogs/state/hooks';
+import { summarise } from '../features/blogs/lib/text';
+import type { Blog, Comment } from '../features/blogs/model/types';
+import { useBlog, useDeleteBlog, useThread } from '../features/blogs/state/hooks';
 import { useBlogActor } from '../features/blogs/state/viewer';
 
 const DESCRIPTION_LENGTH = 155;
@@ -31,7 +37,7 @@ export function BlogPage() {
     blog
       ? {
           title: `${blog.title} — The Blue Bridge`,
-          description: summarise(blog.body ?? blog.excerpt),
+          description: summarise(blog.body ?? blog.excerpt, DESCRIPTION_LENGTH),
         }
       : status === 'missing'
         ? {
@@ -56,14 +62,9 @@ export function BlogPage() {
           <>
             <ReadingProgress target={articleRef} />
             <BlogArticle ref={articleRef} blog={blog} />
-            {/* Same as a Query Blog: a rule, then the conversation on the page itself. */}
+            {/* A rule, then the conversation on the page itself (as on a query's page). */}
             <div className="mt-12 border-t border-border pt-8">
-              <CommentsSection
-                subject={{ kind: 'blog', blogId: blog.id }}
-                copy={BLOG_COMMENTS_COPY}
-                authorId={blog.author.id}
-                categoryIds={blog.categories.map((category) => category.id)}
-              />
+              <BlogComments blog={blog} />
             </div>
           </>
         ) : status === 'missing' ? (
@@ -92,7 +93,7 @@ export function BlogPage() {
             Check your connection and try again.
           </StateMessage>
         ) : (
-          <BlogArticleSkeleton />
+          <ArticleSkeleton label="Loading blog…" />
         )}
       </div>
     </BlogsLayout>
@@ -152,8 +153,30 @@ function RemoveBlog({ blog }: { blog: Blog }) {
   );
 }
 
-function summarise(body: string): string {
-  const text = body.replace(/\s+/g, ' ').trim();
-  if (text.length <= DESCRIPTION_LENGTH) return text;
-  return `${text.slice(0, DESCRIPTION_LENGTH - 1).replace(/\s+\S*$/, '')}…`;
+const AUTHOR_TAG: CommentTag = { kind: 'author' };
+
+/** The blog's comments: any approved member comments and replies; its moderators remove. */
+function BlogComments({ blog }: { blog: Blog }) {
+  const thread = useThread(blog.id);
+  const actor = useBlogActor();
+  const authorId = blog.author.id;
+  const tagOf = useCallback(
+    (comment: Comment) => (comment.author?.id === authorId ? AUTHOR_TAG : null),
+    [authorId],
+  );
+  const categoryIds = blog.categories.map((category) => category.id);
+  return (
+    <CommentsSection
+      thread={thread}
+      copy={BLOG_COMMENTS_COPY}
+      access={{
+        canPost: canComment(actor),
+        canReply: canComment(actor),
+        canRemove: canModerate(actor, categoryIds),
+      }}
+      tagOf={tagOf}
+      cannotPost={<JoinPrompt action="comment" />}
+      showCount
+    />
+  );
 }

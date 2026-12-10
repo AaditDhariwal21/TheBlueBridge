@@ -68,19 +68,8 @@ export const ROUTES = {
     ...lazyPage(() => import('../pages/BlogsPage'), 'BlogsPage'),
     meta: {
       title: 'Blogs — The Blue Bridge',
-      description:
-        'Stories, lessons and practical advice from professional women of Jodhpur, plus Query Blogs where anyone can ask the community.',
+      description: 'Stories, lessons and practical advice from professional women of Jodhpur.',
       socialDescription: SOCIAL_DESCRIPTION,
-    },
-  },
-  // Listed before `blog` so the more specific pattern wins in findRoute().
-  queryBlog: {
-    path: '/blogs/query/:queryBlogId',
-    ...lazyPage(() => import('../pages/QueryBlogPage'), 'QueryBlogPage'),
-    // Generic until the topic loads; the page then sets its own title.
-    meta: {
-      title: 'Query Blog — The Blue Bridge',
-      description: 'Ask the Blue Bridge community a question and get answers from women who know.',
     },
   },
   blog: {
@@ -89,6 +78,47 @@ export const ROUTES = {
     meta: {
       title: 'Blog — The Blue Bridge',
       description: 'A blog from the Blue Bridge community of professional women from Jodhpur.',
+    },
+  },
+  queries: {
+    path: '/queries',
+    ...lazyPage(() => import('../pages/QueriesPage'), 'QueriesPage'),
+    requiresAuth: true,
+    meta: {
+      title: 'Queries — The Blue Bridge',
+      description:
+        'Ask the Blue Bridge’s ambassadors a question, publicly or privately, and get answers from women who know the topic.',
+      noindex: true,
+    },
+  },
+  queryTopic: {
+    path: '/queries/topic/:topicId',
+    ...lazyPage(() => import('../pages/QueryTopicPage'), 'QueryTopicPage'),
+    requiresAuth: true,
+    meta: {
+      title: 'Queries — The Blue Bridge',
+      description: 'Questions answered by the Blue Bridge’s ambassadors.',
+      noindex: true,
+    },
+  },
+  query: {
+    path: '/queries/:queryId',
+    ...lazyPage(() => import('../pages/QueryPage'), 'QueryPage'),
+    requiresAuth: true,
+    // Generic, and never the query's text; the page sets its own once it loads.
+    meta: {
+      title: 'Query — The Blue Bridge',
+      description: 'A question answered by the Blue Bridge’s ambassadors.',
+      noindex: true,
+    },
+  },
+  oldTopicLink: {
+    path: '/blogs/query/:topicId',
+    ...lazyPage(() => import('../pages/OldTopicLinkPage'), 'OldTopicLinkPage'),
+    meta: {
+      title: 'Queries — The Blue Bridge',
+      description: 'Ask the Blue Bridge’s ambassadors a question.',
+      noindex: true,
     },
   },
   signIn: {
@@ -116,7 +146,7 @@ export const ROUTES = {
     requiresAuth: true,
     meta: {
       title: 'Admin panel — The Blue Bridge',
-      description: 'Run The Blue Bridge: approvals, Query Blogs and the activity log.',
+      description: 'Run The Blue Bridge: approvals, query topics and the activity log.',
       noindex: true,
     },
   },

@@ -38,14 +38,14 @@ export function CategoryChips({ value, onChange }: CategoryChipsProps) {
         '[mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]',
       )}
     >
-      <Chip
+      <FilterChip
         pressed={value.length === 0}
         onClick={() => {
           onChange([]);
         }}
       >
         All
-      </Chip>
+      </FilterChip>
       {categories.status === 'loading' &&
         ['w-24', 'w-20', 'w-28', 'w-24'].map((width, i) => (
           <Skeleton key={i} className={cn('h-9 shrink-0 rounded-full', width)} />
@@ -61,7 +61,7 @@ export function CategoryChips({ value, onChange }: CategoryChipsProps) {
       )}
       {categories.status === 'ready' &&
         categories.categories.map((category) => (
-          <Chip
+          <FilterChip
             key={category.id}
             color={category.color}
             pressed={value.includes(category.id)}
@@ -70,7 +70,7 @@ export function CategoryChips({ value, onChange }: CategoryChipsProps) {
             }}
           >
             {category.name}
-          </Chip>
+          </FilterChip>
         ))}
     </div>
   );
@@ -96,7 +96,8 @@ const CHIP = {
   },
 };
 
-function Chip({
+/** A toggle chip of a filter row (also Queries' topic and status filters). */
+export function FilterChip({
   pressed,
   color,
   onClick,

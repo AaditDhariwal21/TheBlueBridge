@@ -1,6 +1,6 @@
 import { BLOG_LIMITS } from '../../../../../shared/limits';
 import type { RichDoc } from './richText';
-import type { NewBlogInput, NewQueryBlogInput } from './types';
+import type { NewBlogInput } from './types';
 
 /**
  * Input rules for posting, from shared/limits.ts (the server validates with the same
@@ -12,13 +12,6 @@ export const BLOG_RULES = {
   bodyMin: BLOG_LIMITS.bodyMin,
   bodyMax: BLOG_LIMITS.bodyMax,
   maxCategories: BLOG_LIMITS.maxCategories,
-} as const;
-
-export const QUERY_BLOG_RULES = {
-  titleMin: BLOG_LIMITS.queryTitleMin,
-  titleMax: BLOG_LIMITS.queryTitleMax,
-  descriptionMin: BLOG_LIMITS.queryDescriptionMin,
-  descriptionMax: BLOG_LIMITS.queryDescriptionMax,
 } as const;
 
 export const COMMENT_MAX = BLOG_LIMITS.commentMax;
@@ -80,41 +73,4 @@ export function validateBlogDraft(draft: BlogDraft): {
   const content = draft.content;
   const valid = Object.keys(errors).length === 0 && content !== null;
   return { values: valid ? { title, content, categoryIds: draft.categoryIds } : null, errors };
-}
-
-export interface QueryBlogDraft {
-  categoryId: string;
-  title: string;
-  description: string;
-}
-
-export type QueryBlogDraftErrors = Partial<Record<keyof QueryBlogDraft, string>>;
-
-export function validateQueryBlogDraft(draft: QueryBlogDraft): {
-  values: NewQueryBlogInput | null;
-  errors: QueryBlogDraftErrors;
-} {
-  const title = singleLine(draft.title);
-  const description = normaliseText(draft.description);
-  const errors: QueryBlogDraftErrors = {};
-  const r = QUERY_BLOG_RULES;
-
-  if (!draft.categoryId) errors.categoryId = 'Please choose a category.';
-
-  if (!title) errors.title = 'Please add a title.';
-  else if (title.length < r.titleMin) errors.title = `Use at least ${r.titleMin} characters.`;
-  else if (title.length > r.titleMax)
-    errors.title = `Keep the title under ${r.titleMax} characters.`;
-
-  if (!description) errors.description = 'Say what people can ask here.';
-  else if (description.length < r.descriptionMin)
-    errors.description = `Use at least ${r.descriptionMin} characters.`;
-  else if (description.length > r.descriptionMax)
-    errors.description = `Keep this under ${r.descriptionMax} characters.`;
-
-  const valid = Object.keys(errors).length === 0;
-  return {
-    values: valid ? { categoryId: draft.categoryId, title, description } : null,
-    errors,
-  };
 }

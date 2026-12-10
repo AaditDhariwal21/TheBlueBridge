@@ -12,10 +12,13 @@ import { createFakeAvatarStorage } from './fakeAvatarStorage.ts';
 
 export interface TestResponse<T> {
   status: number;
+  headers: Headers;
   body: T;
 }
 
 export interface TestApp {
+  /** The API root, e.g. for a method the helpers below don't wrap. */
+  base: string;
   get<T = ErrorBody>(path: string, token?: string): Promise<TestResponse<T>>;
   post<T = ErrorBody>(path: string, body: unknown, token?: string): Promise<TestResponse<T>>;
   /** DELETE, with an optional JSON body; the response body is null for 204 No Content. */
@@ -76,11 +79,13 @@ export async function startTestApp(deps: {
     });
     return {
       status: response.status,
+      headers: response.headers,
       body: response.status === 204 ? null : await response.json(),
     };
   }
 
   return {
+    base,
     // The caller names the body type it expects; the assertions then check it.
     get: async <T>(path: string, token?: string) =>
       (await request('GET', path, undefined, token)) as TestResponse<T>,

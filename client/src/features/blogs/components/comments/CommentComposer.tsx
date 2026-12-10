@@ -22,10 +22,12 @@ interface CommentComposerProps {
   variant?: 'top' | 'inline';
   /** Focus the field on mount (inline reply boxes). */
   focusOnMount?: boolean;
+  /** The longest text accepted; a blog comment's by default. */
+  maxLength?: number;
 }
 
 /**
- * Text box for a new comment, query or reply, as the signed-in member.
+ * Text box for a new comment, answer or reply, as the signed-in member.
  * Render it only for someone allowed to post (see CommentsSection).
  * Ctrl/⌘ + Enter posts. Errors are linked to the field and announced.
  */
@@ -37,6 +39,7 @@ export function CommentComposer({
   onCancel,
   variant = 'top',
   focusOnMount = false,
+  maxLength = COMMENT_MAX,
 }: CommentComposerProps) {
   const viewer = useViewerAuthor();
   const fieldId = useId();
@@ -62,8 +65,8 @@ export function CommentComposer({
       fieldRef.current?.focus();
       return;
     }
-    if (body.length > COMMENT_MAX) {
-      setError(`Please keep it under ${COMMENT_MAX.toLocaleString('en-IN')} characters.`);
+    if (body.length > maxLength) {
+      setError(`Please keep it under ${maxLength.toLocaleString('en-IN')} characters.`);
       fieldRef.current?.focus();
       return;
     }
@@ -94,7 +97,7 @@ export function CommentComposer({
     }
   };
 
-  const showCount = value.trim().length >= COMMENT_MAX * COUNT_REVEAL;
+  const showCount = value.trim().length >= maxLength * COUNT_REVEAL;
   const describedBy =
     [error ? errorId : null, showCount ? countId : null].filter(Boolean).join(' ') || undefined;
 
@@ -140,7 +143,7 @@ export function CommentComposer({
             <CharacterCount
               id={countId}
               count={value.trim().length}
-              max={COMMENT_MAX}
+              max={maxLength}
               revealAt={COUNT_REVEAL}
               className="block"
             />

@@ -9,6 +9,9 @@ import {
   categoryId,
   insertBlog,
   insertComment,
+  insertQuery,
+  insertReply,
+  insertTopic,
   insertUser,
   type TestUser,
 } from '../support/fixtures.ts';
@@ -18,11 +21,23 @@ interface PurgeRun {
   blog_comments_deleted: number;
   comments_deleted: number;
   comments_scrubbed: number;
+  query_topics_deleted: number;
+  queries_deleted: number;
+  query_replies_deleted: number;
+  query_replies_scrubbed: number;
   complete: boolean;
 }
 
+const KEYS = {
+  blogs: 'blog_id',
+  comments: 'comment_id',
+  query_topics: 'topic_id',
+  queries: 'query_id',
+  query_replies: 'reply_id',
+} as const;
+
 /** public.purge_soft_deleted(): 30 days after a soft delete, the data goes for good. */
-describe('purge of soft-deleted blogs and comments', { skip: skipWithoutDatabase }, () => {
+describe('purge of soft-deleted content', { skip: skipWithoutDatabase }, () => {
   let t: TestDatabase;
   let tech: string;
   let author: TestUser;
@@ -50,12 +65,11 @@ describe('purge of soft-deleted blogs and comments', { skip: skipWithoutDatabase
     });
 
   /** Soft-deletes a row as if it happened `days` days ago. */
-  async function deletedDaysAgo(table: 'blogs' | 'comments', id: string, days: number) {
-    const key = table === 'blogs' ? 'blog_id' : 'comment_id';
+  async function deletedDaysAgo(table: keyof typeof KEYS, id: string, days: number) {
     await sql`
       update ${sql.table(table)}
       set deleted_at = now() - make_interval(days => ${days}), deleted_by = ${moderator.id}
-      where ${sql.ref(key)} = ${id}
+      where ${sql.ref(KEYS[table])} = ${id}
     `.execute(t.db);
   }
 
@@ -197,6 +211,109 @@ describe('purge of soft-deleted blogs and comments', { skip: skipWithoutDatabase
       client.release();
     }
     assert.ok(await purge(), 'runs again once the lock is free');
+  });
+
+  describe('queries', () => {
+    let topic: string;
+    beforeEach(async () => {
+      topic = await insertTopic(t.db, { categoryId: tech, createdBy: moderator.id });
+    });
+    const ask = (topicId = topic) =>
+      insertQuery(t.db, { topicId, authorId: author.id, visibility: 'private' });
+    const answer = (queryId: string, parentId?: string) =>
+      insertReply(t.db, {
+        queryId,
+        authorId: moderator.id,
+        ...(parentId !== undefined && { parentId }),
+      });
+    const ids = async (table: 'query_topics' | 'queries' | 'query_replies') =>
+      (
+        await sql<{ id: string }>`select ${sql.ref(KEYS[table])} as id from ${sql.table(table)}`
+          .execute(t.db)
+          .then(({ rows }) => rows.map((row) => row.id))
+      ).sort();
+    const replyRow = (id: string) =>
+      t.db
+        .selectFrom('query_replies')
+        .select(['user_id', 'body'])
+        .where('reply_id', '=', id)
+        .executeTakeFirst();
+
+    it('hard-deletes topics removed over 30 days ago, with everything in them', async () => {
+      const queryId = await ask();
+      await answer(queryId, await answer(queryId));
+      await deletedDaysAgo('query_topics', topic, 31);
+      const kept = await insertTopic(t.db, { categoryId: tech, createdBy: moderator.id });
+      const keptQuery = await ask(kept);
+      await deletedDaysAgo('query_topics', kept, 29);
+
+      const run = await purge();
+      assert.deepEqual(
+        run && [run.query_topics_deleted, run.queries_deleted, run.query_replies_deleted],
+        [1, 0, 0],
+      );
+      assert.deepEqual(await ids('query_topics'), [kept]);
+      assert.deepEqual(await ids('queries'), [keptQuery]);
+      assert.deepEqual(await ids('query_replies'), []);
+    });
+
+    it('hard-deletes queries removed over 30 days ago, with their threads', async () => {
+      const old = await ask();
+      await answer(old);
+      const recent = await ask();
+      const recentAnswer = await answer(recent);
+      await deletedDaysAgo('queries', old, 31);
+      await deletedDaysAgo('queries', recent, 29);
+
+      const run = await purge();
+      assert.deepEqual(run && [run.queries_deleted, run.query_replies_deleted], [1, 0]);
+      assert.deepEqual(await ids('queries'), [recent]);
+      assert.deepEqual(await ids('query_replies'), [recentAnswer]);
+    });
+
+    it('deletes old removed replies, and scrubs those that still hold live ones', async () => {
+      const queryId = await ask();
+      const parent = await answer(queryId);
+      const child = await answer(queryId, parent);
+      const holder = await answer(queryId);
+      const liveReply = await answer(queryId, holder);
+      const recent = await answer(queryId);
+      await deletedDaysAgo('query_replies', parent, 40);
+      await deletedDaysAgo('query_replies', child, 35);
+      await deletedDaysAgo('query_replies', holder, 45);
+      await deletedDaysAgo('query_replies', recent, 3);
+
+      const run = await purge();
+      assert.deepEqual(run && [run.query_replies_deleted, run.query_replies_scrubbed], [2, 1]);
+      assert.equal(await replyRow(parent), undefined);
+      assert.equal(await replyRow(child), undefined);
+      assert.deepEqual(await replyRow(holder), { user_id: null, body: null });
+      assert.ok(await replyRow(recent), 'deleted 3 days ago: kept for now');
+      // Still answered: the live reply under the placeholder counts.
+      const { status } = await t.db
+        .selectFrom('queries')
+        .select('status')
+        .where('query_id', '=', queryId)
+        .executeTakeFirstOrThrow();
+      assert.equal(status, 'answered');
+
+      await deletedDaysAgo('query_replies', liveReply, 31);
+      const second = await purge();
+      assert.equal(second?.query_replies_deleted, 2);
+      assert.deepEqual(await ids('query_replies'), [recent]);
+    });
+
+    it('refuses a scrubbed reply that still has an author or text, or a live one without', async () => {
+      const id = await answer(await ask());
+      const blank = (values: { user_id: null; body?: null }) =>
+        t.db.updateTable('query_replies').set(values).where('reply_id', '=', id).execute();
+      await assert.rejects(blank({ user_id: null }), {
+        constraint: 'query_replies_scrubbed_check',
+      });
+      await assert.rejects(blank({ user_id: null, body: null }), {
+        constraint: 'query_replies_scrubbed_deleted_check',
+      });
+    });
   });
 
   it('refuses a scrubbed row that still has an author or text, or a live one without', async () => {

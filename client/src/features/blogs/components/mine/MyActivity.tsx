@@ -8,9 +8,9 @@ import { Skeleton } from '../../../../components/ui/Skeleton';
 import { cn } from '../../../../lib/cn';
 import { usePagedList, type PagedList } from '../../../../lib/usePagedList';
 import { blogsApi } from '../../api';
-import { BLOGS_PATH, blogPath, queryBlogPath, THREAD_PARAM } from '../../lib/paths';
+import { BLOGS_PATH, blogPath, THREAD_PARAM } from '../../lib/paths';
 import { plural } from '../../lib/text';
-import type { MyBlog, MyComment } from '../../model/types';
+import type { Blog, MyComment } from '../../model/types';
 import { CategoryChip } from '../shared/CategoryChip';
 import { RelativeTime } from '../shared/RelativeTime';
 
@@ -23,10 +23,7 @@ const fetchMyBlogs = (cursor: string | null, limit: number, signal: AbortSignal)
 const fetchMyComments = (cursor: string | null, limit: number, signal: AbortSignal) =>
   blogsApi.listMyComments({ cursor, limit }, signal);
 
-const pathOf = (blog: { id: string; type: 'discussion' | 'query' }) =>
-  blog.type === 'query' ? queryBlogPath(blog.id) : blogPath(blog.id);
-
-/** "My blogs": the member's own blogs and Query Blogs, newest first. */
+/** "My blogs": the member's own blogs, newest first. */
 export function MyBlogs() {
   const list = usePagedList('me/blogs', fetchMyBlogs, { pageSize: PAGE_SIZE });
   return (
@@ -44,19 +41,19 @@ export function MyBlogs() {
           </Link>
         </>
       }
-      renderItem={(blog: MyBlog) => <BlogItem key={blog.id} blog={blog} />}
+      renderItem={(blog: Blog) => <BlogItem key={blog.id} blog={blog} />}
     />
   );
 }
 
-/** "My comments": the member's own comments, queries and replies, newest first. */
+/** "My comments": the member's own comments and replies, newest first. */
 export function MyComments() {
   const list = usePagedList('me/comments', fetchMyComments, { pageSize: PAGE_SIZE });
   return (
     <ActivitySection
       title="My comments"
       list={list}
-      empty={<p>You haven’t commented or asked anything yet.</p>}
+      empty={<p>You haven’t commented on a blog yet.</p>}
       renderItem={(comment: MyComment) => <CommentItem key={comment.id} comment={comment} />}
     />
   );
@@ -85,7 +82,7 @@ export function AuthorActivity({ authorId }: { authorId: string }) {
         title="Blogs"
         list={blogs}
         empty={<p>No blogs yet.</p>}
-        renderItem={(blog: MyBlog) => <BlogItem key={blog.id} blog={blog} compact />}
+        renderItem={(blog: Blog) => <BlogItem key={blog.id} blog={blog} compact />}
       />
       <ActivitySection
         embedded
@@ -98,11 +95,11 @@ export function AuthorActivity({ authorId }: { authorId: string }) {
   );
 }
 
-function BlogItem({ blog, compact = false }: { blog: MyBlog; compact?: boolean }) {
+function BlogItem({ blog, compact = false }: { blog: Blog; compact?: boolean }) {
   return (
     <li className={compact ? 'py-3' : 'py-4'}>
       <Link
-        to={pathOf(blog)}
+        to={blogPath(blog.id)}
         className={cn(
           'font-display wrap-break-word decoration-accent-soft underline-offset-4 hover:underline',
           compact ? 'text-h3' : 'text-title',
@@ -111,16 +108,11 @@ function BlogItem({ blog, compact = false }: { blog: MyBlog; compact?: boolean }
         {blog.title}
       </Link>
       <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-text-muted">
-        {blog.type === 'query' && (
-          <span className="border border-accent/40 px-1.5 font-medium text-accent">Query Blog</span>
-        )}
         {blog.categories.map((category) => (
           <CategoryChip key={category.id} category={category} />
         ))}
         <RelativeTime iso={blog.createdAt} />
-        {blog.type === 'discussion' && (
-          <span>{plural(blog.commentCount, 'comment', 'comments')}</span>
-        )}
+        <span>{plural(blog.commentCount, 'comment', 'comments')}</span>
       </p>
     </li>
   );
@@ -129,7 +121,9 @@ function BlogItem({ blog, compact = false }: { blog: MyBlog; compact?: boolean }
 function CommentItem({ comment }: { comment: MyComment }) {
   return (
     <li className="py-4">
-      <p className="text-xs tracking-caps text-text-muted uppercase">{kindOf(comment)}</p>
+      <p className="text-xs tracking-caps text-text-muted uppercase">
+        {comment.parentId === null ? 'Comment' : 'Reply'}
+      </p>
       <p className="mt-1 line-clamp-3 wrap-break-word whitespace-pre-line text-text">
         {comment.body}
       </p>
@@ -137,7 +131,7 @@ function CommentItem({ comment }: { comment: MyComment }) {
         <span>
           on{' '}
           <Link
-            to={`${pathOf(comment.blog)}?${THREAD_PARAM}=${encodeURIComponent(comment.id)}`}
+            to={`${blogPath(comment.blog.id)}?${THREAD_PARAM}=${encodeURIComponent(comment.id)}`}
             className="text-accent underline-offset-2 hover:underline"
           >
             {comment.blog.title}
@@ -150,13 +144,7 @@ function CommentItem({ comment }: { comment: MyComment }) {
   );
 }
 
-function kindOf(comment: MyComment): string {
-  if (comment.blog.type === 'query')
-    return comment.parentId === null ? 'Query' : 'Reply to a query';
-  return comment.parentId === null ? 'Comment' : 'Reply';
-}
-
-interface ActivitySectionProps<T> {
+export interface ActivitySectionProps<T> {
   title: string;
   list: PagedList<T>;
   empty: ReactNode;
@@ -165,7 +153,8 @@ interface ActivitySectionProps<T> {
   embedded?: boolean;
 }
 
-function ActivitySection<T>({
+/** A titled, paged list of someone's activity, with every state (also Queries' activity). */
+export function ActivitySection<T>({
   title,
   list,
   empty,

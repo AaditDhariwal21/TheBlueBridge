@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Environment validation. Parsed once at boot; any problem stops the process
  * with a list of the offending variable names (never their values).
- * Local values go in server/.env (git-ignored). See server/.env.example.
+ * Local values go in server/.env.local (git-ignored). See server/.env.example.
  */
 
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;

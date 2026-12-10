@@ -1,15 +1,4 @@
-import type {
-  Blog,
-  Comment,
-  CommentSubject,
-  MyBlog,
-  MyComment,
-  NewBlogInput,
-  NewCommentInput,
-  NewQueryBlogInput,
-  Page,
-  QueryBlog,
-} from '../model/types';
+import type { Blog, Comment, MyComment, NewBlogInput, NewCommentInput, Page } from '../model/types';
 
 /**
  * The Blogs data contract. The UI talks only to an object of this shape
@@ -31,39 +20,31 @@ export interface BlogsApi {
   /** Resolves to `null` when no live blog has this id. */
   getBlog(id: string, signal?: AbortSignal): Promise<Blog | null>;
   createBlog(input: NewBlogInput): Promise<Blog>;
-  /** Moderators only, for discussion blogs. */
+  /** Moderators only. */
   deleteBlog(id: string): Promise<void>;
 
-  listComments(subject: CommentSubject, signal?: AbortSignal): Promise<Comment[]>;
+  listComments(blogId: string, signal?: AbortSignal): Promise<Comment[]>;
   createComment(input: NewCommentInput): Promise<Comment>;
   /** Moderators only. It stays in the thread, blank, only while live replies hang from it. */
-  deleteComment(subject: CommentSubject, commentId: string): Promise<void>;
+  deleteComment(blogId: string, commentId: string): Promise<void>;
 
-  listQueryBlogs(signal?: AbortSignal): Promise<QueryBlog[]>;
-  /** Resolves to `null` when no live Query Blog has this id. */
-  getQueryBlog(id: string, signal?: AbortSignal): Promise<QueryBlog | null>;
-  /** Admins only. One per category. Logged in the admin activity log. */
-  createQueryBlog(input: NewQueryBlogInput): Promise<QueryBlog>;
-  /** Admins only: removes a Query Blog and its queries, with an optional logged reason. */
-  deleteQueryBlog(id: string, reason: string | null): Promise<void>;
-
-  /** The signed-in member's own blogs and Query Blogs, newest first. */
+  /** The signed-in member's own blogs, newest first. */
   listMyBlogs(
     params: { cursor: string | null; limit: number },
     signal?: AbortSignal,
-  ): Promise<Page<MyBlog>>;
-  /** The signed-in member's own live comments, queries and replies, newest first. */
+  ): Promise<Page<Blog>>;
+  /** The signed-in member's own live comments and replies, newest first. */
   listMyComments(
     params: { cursor: string | null; limit: number },
     signal?: AbortSignal,
   ): Promise<Page<MyComment>>;
 
-  /** A member's live blogs and Query Blogs, newest first (on their profile; approved viewers). */
+  /** A member's live blogs, newest first (on their profile; approved viewers). */
   listAuthorBlogs(
     params: { authorId: string; cursor: string | null; limit: number },
     signal?: AbortSignal,
-  ): Promise<Page<MyBlog>>;
-  /** A member's live comments, queries and replies, newest first (on their profile). */
+  ): Promise<Page<Blog>>;
+  /** A member's live comments and replies, newest first (on their profile). */
   listAuthorComments(
     params: { authorId: string; cursor: string | null; limit: number },
     signal?: AbortSignal,

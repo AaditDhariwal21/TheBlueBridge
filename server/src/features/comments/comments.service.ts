@@ -2,18 +2,13 @@ import { z } from 'zod';
 
 import type { Logger } from 'pino';
 
-import type { BlogType, Db } from '../../db/schema.ts';
+import type { Db } from '../../db/schema.ts';
 import type { AvatarUrl } from '../../lib/avatarStorage.ts';
 import { encodeCursor, paginate, type Cursor } from '../../lib/cursor.ts';
 import { AppError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
-import {
-  canComment,
-  canModerate,
-  canPostQuery,
-  canReplyUnderQuery,
-} from '../../policies/permissions.ts';
-import { getLiveBlog, toAuthor, type AuthorDto, type LiveBlog } from '../blogs/blogs.service.ts';
+import { canComment, canModerate } from '../../policies/permissions.ts';
+import { getLiveBlog, toAuthor, type AuthorDto } from '../blogs/blogs.service.ts';
 import { notify } from '../notifications/notifications.service.ts';
 import { getScopedActor } from '../users/users.service.ts';
 import {
@@ -23,14 +18,12 @@ import {
   selectComment,
   selectThread,
   softDeleteComment,
-  type ReplyTarget,
   type ThreadRow,
 } from './comments.repository.ts';
 import type { CreateCommentInput } from './comments.schemas.ts';
 
 /**
- * One entry in a blog's thread. On a Query Blog a top-level comment is a query
- * and its replies are answers. A removed comment appears only while it has live
+ * One entry in a blog's thread. A removed comment appears only while it has live
  * replies, as a placeholder that keeps them attached: no body and no author.
  */
 export interface CommentDto {
@@ -49,14 +42,14 @@ export interface MyCommentDto {
   parentId: string | null;
   body: string;
   createdAt: string;
-  blog: { id: string; title: string; type: BlogType };
+  blog: { id: string; title: string };
 }
 
 const commentId = z.uuid();
 
 /**
- * One author's live comments, queries and replies on live blogs, newest first: the viewer's
- * own (GET /me/comments) or a member's, from their profile (GET /members/:id/comments).
+ * One author's live comments and replies on live blogs, newest first: the viewer's own
+ * (GET /me/comments) or a member's, from their profile (GET /members/:id/comments).
  */
 export async function listAuthorComments(
   db: Db,
@@ -74,7 +67,7 @@ export async function listAuthorComments(
       parentId: row.parent_comment_id,
       body: row.body,
       createdAt: row.created_at.toISOString(),
-      blog: { id: row.blog_id, title: row.blog_title, type: row.blog_type },
+      blog: { id: row.blog_id, title: row.blog_title },
     })),
     nextCursor,
   };
@@ -90,8 +83,8 @@ export async function listComments(
 }
 
 /**
- * Posts a comment, query or reply, then tells the people it concerns (the blog's author, the
- * author replied to, the query's asker, or a new query's ambassadors) once it is saved.
+ * Posts a comment or reply, then tells the people it concerns (the blog's author and the
+ * author replied to) once it is saved.
  */
 export async function createComment(
   deps: { db: Db; avatarUrl: AvatarUrl; log: Logger },
@@ -107,20 +100,13 @@ export async function createComment(
     throw new AppError('NOT_FOUND', 'The comment you’re replying to is no longer available.');
   }
 
-  if (!(await mayPost(db, viewer, blog, target))) {
-    throw new AppError(
-      'FORBIDDEN',
-      blog.type === 'query' && target !== null
-        ? 'Only the person who asked, ambassadors for this topic and admins can reply to a query.'
-        : 'You can’t post here yet.',
-    );
-  }
+  if (!canComment(viewer)) throw new AppError('FORBIDDEN', 'You can’t post here yet.');
 
   const id = await insertComment(db, { blogId: blog.id, userId: viewer.id, ...input });
   await notify(deps, {
     kind: 'comment_posted',
     actorId: viewer.id,
-    blog: { id: blog.id, type: blog.type, authorId: blog.authorId, categoryIds: blog.categoryIds },
+    blog: { id: blog.id, authorId: blog.authorId },
     parent: target,
   });
   const row = await selectComment(db, id);
@@ -128,24 +114,7 @@ export async function createComment(
   return toCommentDto(row, deps.avatarUrl);
 }
 
-/** Discussion: any approved member. Query Blog: anyone approved asks; replies follow the query rule. */
-async function mayPost(
-  db: Db,
-  viewer: Viewer,
-  blog: LiveBlog,
-  target: ReplyTarget | null,
-): Promise<boolean> {
-  if (blog.type === 'discussion') return canComment(viewer);
-  if (target === null) return canPostQuery(viewer);
-  const [categoryId] = blog.categoryIds;
-  if (categoryId === undefined) return false;
-  return canReplyUnderQuery(await getScopedActor(db, viewer), {
-    authorId: target.rootAuthorId,
-    categoryId,
-  });
-}
-
-/** Moderators remove comments, queries and answers on blogs in their categories. */
+/** Moderators remove comments and replies on blogs in their categories. */
 export async function deleteComment(
   db: Db,
   viewer: Viewer,

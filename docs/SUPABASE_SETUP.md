@@ -8,7 +8,7 @@ things now and then. If a label differs, look for the closest match; the links b
 straight to each page (replace `_` with your project if a link doesn't redirect).
 
 > **Secrets never go in chat, issues, screenshots or commits.** They go only in
-> `server/.env` (git-ignored) or your host's secret settings.
+> `server/.env.local` (git-ignored) or your host's secret settings.
 
 ---
 
@@ -42,11 +42,11 @@ Drizzle wants its own schema DSL and migration tool; plain `pg` loses compile-ti
    **organization** if asked (your name or "The Blue Bridge"; plan **Free** to start).
 2. Click **New project** and fill in:
 
-| Field                 | What to enter                                                | Why                                                                                                                                                                                                                |
-| --------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Name**              | `the-blue-bridge` (add `-dev` for a test project)            | A label only. The URL uses a random project ref.                                                                                                                                                                   |
-| **Database password** | Click **Generate a password**, save it in a password manager | This is the `postgres` superuser password. Anyone with it can read and change all data. It goes in `DATABASE_URL`. **Secret.** You can reset it later (Database settings), but then you must update `server/.env`. |
-| **Region**            | **South Asia (Mumbai)** (`ap-south-1`)                       | Closest to Jodhpur and to most members, so lowest latency. Put the API server in Mumbai too: each request makes database round-trips, and distance multiplies them. **The region cannot be changed later.**        |
+| Field                 | What to enter                                                | Why                                                                                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Name**              | `the-blue-bridge` (add `-dev` for a test project)            | A label only. The URL uses a random project ref.                                                                                                                                                                         |
+| **Database password** | Click **Generate a password**, save it in a password manager | This is the `postgres` superuser password. Anyone with it can read and change all data. It goes in `DATABASE_URL`. **Secret.** You can reset it later (Database settings), but then you must update `server/.env.local`. |
+| **Region**            | **South Asia (Mumbai)** (`ap-south-1`)                       | Closest to Jodhpur and to most members, so lowest latency. Put the API server in Mumbai too: each request makes database round-trips, and distance multiplies them. **The region cannot be changed later.**              |
 
 3. Under **Security**, change the defaults:
 
@@ -124,7 +124,7 @@ verified, otherwise someone on the network path could impersonate the database.
    (`server/certs/` is git-ignored; the certificate is public, but it's project config).
 2. On the same page, turn on **Enforce SSL on incoming connections**, so plaintext
    connections are refused.
-3. In `server/.env` set `DATABASE_SSL_CA_PATH=certs/supabase-ca.crt` and make sure
+3. In `server/.env.local` set `DATABASE_SSL_CA_PATH=certs/supabase-ca.crt` and make sure
    `DATABASE_URL` has **no** `?sslmode=...` (the server refuses to start if both are set,
    because the URL would silently override the certificate check).
 
@@ -188,7 +188,7 @@ matters later (password reset, for instance).
 
 ## 6. Environment variables
 
-### Server: `server/.env` (git-ignored; copy from `server/.env.example`)
+### Server: `server/.env.local` (git-ignored; copy from `server/.env.example`)
 
 | Variable               | Value                                                               | Secret  |
 | ---------------------- | ------------------------------------------------------------------- | ------- |
@@ -217,7 +217,7 @@ Anything starting with `VITE_` is compiled into the JavaScript every visitor dow
 Confirm git ignores the real env files (each should print a matching `.gitignore` rule):
 
 ```sh
-git check-ignore -v server/.env client/.env.local server/certs/supabase-ca.crt
+git check-ignore -v server/.env.local client/.env.local server/certs/supabase-ca.crt
 ```
 
 The server validates every variable at boot and stops with a list of what's wrong (names
@@ -227,7 +227,7 @@ only, never values).
 
 ## 7. Create the tables (migrations) and seed categories
 
-From the repo root, with `server/.env` filled in:
+From the repo root, with `server/.env.local` filled in:
 
 ```sh
 npm run db:migrate -w server   # → Applied: 0001_core_schema.sql, … 0005_category_colors.sql

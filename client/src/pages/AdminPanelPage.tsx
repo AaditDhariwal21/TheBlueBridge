@@ -9,7 +9,7 @@ import { AdminCategoryRequests } from '../features/admin/components/AdminCategor
 import { AdminLayout } from '../features/admin/components/AdminLayout';
 import { AdminMembers } from '../features/admin/components/AdminMembers';
 import { AdminOverview } from '../features/admin/components/AdminOverview';
-import { AdminQueryBlogs } from '../features/admin/components/AdminQueryBlogs';
+import { AdminQueryTopics } from '../features/admin/components/AdminQueryTopics';
 import { ADMIN_PATH } from '../features/admin/paths';
 import { AUTH_PATHS } from '../features/auth/paths';
 import { canUseAdminPanel } from '../features/auth/permissions';
@@ -30,7 +30,7 @@ export function AdminPanelPage() {
         <Route index element={<AdminOverview />} />
         <Route path="members" element={<AdminMembers />} />
         <Route path="category-requests" element={<AdminCategoryRequests />} />
-        <Route path="query-blogs" element={<AdminQueryBlogs />} />
+        <Route path="query-topics" element={<AdminQueryTopics />} />
         <Route path="activity" element={<AdminActivityLog />} />
         <Route path="*" element={<Navigate to={ADMIN_PATH} replace />} />
       </Routes>

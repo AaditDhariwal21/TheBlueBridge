@@ -7,6 +7,9 @@ import {
   categoryId,
   insertBlog,
   insertComment,
+  insertQuery,
+  insertReply,
+  insertTopic,
   insertUser,
   type TestUser,
 } from '../support/fixtures.ts';
@@ -81,10 +84,13 @@ describe(
     /** Content seeded before each test. */
     let techBlog: string;
     let legalBlog: string;
-    let techQueryBlog: string;
-    let legalQueryBlog: string;
-    let memberQuery: string;
-    let ambassadorAnswer: string;
+    let techTopic: string;
+    let legalTopic: string;
+    /** The member's public and private queries in Tech, each answered by the Tech ambassador. */
+    let publicQuery: string;
+    let privateQuery: string;
+    let publicAnswer: string;
+    let privateAnswer: string;
     let legalComment: string;
 
     before(async () => {
@@ -130,21 +136,22 @@ describe(
         authorId: users.otherMember.id,
         categoryIds: [cat.legal],
       });
-      techQueryBlog = await insertBlog(t.db, {
-        authorId: admin.id,
-        type: 'query',
-        categoryIds: [cat.tech],
+      techTopic = await insertTopic(t.db, { categoryId: cat.tech, createdBy: admin.id });
+      legalTopic = await insertTopic(t.db, { categoryId: cat.legal, createdBy: admin.id });
+      publicQuery = await insertQuery(t.db, {
+        topicId: techTopic,
+        authorId: users.member.id,
+        visibility: 'public',
       });
-      legalQueryBlog = await insertBlog(t.db, {
-        authorId: admin.id,
-        type: 'query',
-        categoryIds: [cat.legal],
+      privateQuery = await insertQuery(t.db, {
+        topicId: techTopic,
+        authorId: users.member.id,
+        visibility: 'private',
       });
-      memberQuery = await insertComment(t.db, { blogId: techQueryBlog, authorId: users.member.id });
-      ambassadorAnswer = await insertComment(t.db, {
-        blogId: techQueryBlog,
+      publicAnswer = await insertReply(t.db, { queryId: publicQuery, authorId: users.techAmb.id });
+      privateAnswer = await insertReply(t.db, {
+        queryId: privateQuery,
         authorId: users.techAmb.id,
-        parentId: memberQuery,
       });
       legalComment = await insertComment(t.db, { blogId: legalBlog, authorId: users.member.id });
       app = await startTestApp({ db: t.db, verifyAccessToken: tokens.verifyAccessToken });
@@ -175,7 +182,7 @@ describe(
 
     /* ------------------------------------------------------------------ reading */
 
-    it('lets everyone read public content: categories, the Feed, blogs, threads, Query Blogs', async () => {
+    it('lets everyone read public content: categories, the Feed, blogs, threads', async () => {
       const paths = [
         '/health',
         '/categories',
@@ -185,9 +192,6 @@ describe(
         '/blogs?q=notes',
         `/blogs/${techBlog}`,
         `/blogs/${techBlog}/comments`,
-        '/query-blogs',
-        `/query-blogs/${techQueryBlog}`,
-        `/blogs/${techQueryBlog}/comments`,
       ];
       for (const path of paths) await check(`GET ${path}`, expect({}, 200), get(path));
     });
@@ -200,8 +204,18 @@ describe(
       );
     });
 
-    it('gives signed-in accounts of any status their own account, and visitors nothing', async () => {
-      for (const path of ['/me', '/me/blogs', '/me/comments']) {
+    it('gives signed-in accounts of any status their own account and public queries, and visitors nothing', async () => {
+      for (const path of [
+        '/me',
+        '/me/blogs',
+        '/me/comments',
+        '/me/queries',
+        '/query-topics',
+        '/queries',
+        '/queries?visibility=private',
+        `/queries?topicId=${techTopic}&status=answered`,
+        `/queries/${publicQuery}`,
+      ]) {
         await check(`GET ${path}`, expect({ visitor: 401 }, 200), get(path));
       }
     });
@@ -213,6 +227,7 @@ describe(
         `/members/${users.member.id}`,
         `/members/${users.member.id}/blogs`,
         `/members/${users.member.id}/comments`,
+        `/members/${users.member.id}/queries`,
       ];
       for (const path of paths) {
         await check(
@@ -243,8 +258,9 @@ describe(
 
     it('never shows contact details, profession or review notes where they don’t belong', async () => {
       const feed = await app.get<{ blogs: { author: object }[] }>('/blogs');
+      await insertComment(t.db, { blogId: techBlog, authorId: users.otherMember.id });
       const thread = await app.get<{ comments: { author: object | null }[] }>(
-        `/blogs/${techQueryBlog}/comments`,
+        `/blogs/${techBlog}/comments`,
       );
       for (const author of [
         ...feed.body.blogs.map((b) => b.author),
@@ -255,6 +271,20 @@ describe(
           'id',
           'name',
           'occupation',
+        ]);
+      }
+      // Queries add the role, so answers show who answered.
+      const query = await app.get<{
+        query: { author: object };
+        replies: { author: object | null }[];
+      }>(`/queries/${publicQuery}`, await tokens.sign(users.member.id));
+      for (const author of [query.body.query.author, ...query.body.replies.map((r) => r.author)]) {
+        assert.deepEqual(Object.keys(author ?? {}).sort(), [
+          'avatarUrl',
+          'id',
+          'name',
+          'occupation',
+          'role',
         ]);
       }
       const profile = await app.get<{ member: object }>(
@@ -281,55 +311,76 @@ describe(
       await check('reply on a blog', writable, (token) =>
         app.post(`/blogs/${legalBlog}/comments`, { parentId: legalComment, body: 'Agreed' }, token),
       );
-      // Any approved member may ask in any Query Blog, whatever their categories.
-      await check('ask a query', writable, (token) =>
-        app.post(`/blogs/${legalQueryBlog}/comments`, { body: 'How do I register a firm?' }, token),
-      );
+      // Any approved member may ask in any topic, whatever their categories, either way.
+      for (const visibility of ['public', 'private']) {
+        await check(`ask a ${visibility} query`, writable, (token) =>
+          app.post(
+            '/queries',
+            { topicId: legalTopic, visibility, body: 'How do I register a firm?' },
+            token,
+          ),
+        );
+      }
     });
 
-    it('lets only the asker, ambassadors for the topic and admins reply under a query', async () => {
+    it('lets only the asker, ambassadors for the topic and admins reply under a public query', async () => {
       const replyRule = expect(
         { visitor: 401, ...each(NOT_APPROVED, 403), member: 201, techAmb: 201, admin: 201 },
         403,
       );
-      await check('reply to the query', replyRule, (token) =>
-        app.post(
-          `/blogs/${techQueryBlog}/comments`,
-          { parentId: memberQuery, body: 'Answer' },
-          token,
-        ),
+      await check('answer the query', replyRule, (token) =>
+        app.post(`/queries/${publicQuery}/replies`, { body: 'Answer' }, token),
       );
       // Deeper in the same query: still the asker's thread.
       await check('reply to an answer', replyRule, (token) =>
         app.post(
-          `/blogs/${techQueryBlog}/comments`,
-          { parentId: ambassadorAnswer, body: 'Thanks' },
+          `/queries/${publicQuery}/replies`,
+          { parentId: publicAnswer, body: 'Thanks' },
           token,
         ),
       );
     });
 
-    it('lets only admins start a Query Blog, by either route', async () => {
+    it('shows a private query only to its author, the topic’s ambassadors and admins', async () => {
+      // Everyone else gets exactly what a missing query gets.
+      const seen = expect({ visitor: 401, member: 200, techAmb: 200, admin: 200 }, 404);
+      await check('GET a private query', seen, get(`/queries/${privateQuery}`));
+      await check(
+        'GET a missing query',
+        expect({ visitor: 401 }, 404),
+        get(`/queries/${crypto.randomUUID()}`),
+      );
+      const replyRule = expect(
+        { visitor: 401, ...each(NOT_APPROVED, 403), member: 201, techAmb: 201, admin: 201 },
+        404,
+      );
+      await check('answer a private query', replyRule, (token) =>
+        app.post(`/queries/${privateQuery}/replies`, { body: 'Answer' }, token),
+      );
+      await check('reply in a private query', replyRule, (token) =>
+        app.post(
+          `/queries/${privateQuery}/replies`,
+          { parentId: privateAnswer, body: 'Thanks' },
+          token,
+        ),
+      );
+    });
+
+    it('lets only admins start a topic', async () => {
       const categories = [cat.finance, cat.health, cat.entrepreneurship];
       let next = 0;
-      const start = (path: string) => (token: string | undefined, actor: Actor) => {
-        // A free category for the one actor that may succeed; refusals never reach it.
-        const categoryId = actor === 'admin' ? (categories[next++] ?? cat.finance) : cat.finance;
-        return app.post(
-          path,
-          { categoryId, title: 'Ask us', description: 'Questions welcome here.' },
-          token,
-        );
-      };
       await check(
-        'POST /query-blogs',
+        'POST /admin/query-topics',
         expect({ visitor: 401, admin: 201 }, 403),
-        start('/query-blogs'),
-      );
-      await check(
-        'POST /admin/query-blogs',
-        expect({ visitor: 401, admin: 201 }, 403),
-        start('/admin/query-blogs'),
+        (token, actor) => {
+          // A free category for the one actor that may succeed; refusals never reach it.
+          const categoryId = actor === 'admin' ? (categories[next++] ?? cat.finance) : cat.finance;
+          return app.post(
+            '/admin/query-topics',
+            { categoryId, title: 'Ask us', description: 'Questions welcome here.' },
+            token,
+          );
+        },
       );
     });
 
@@ -429,10 +480,41 @@ describe(
           return app.del(`/blogs/${techBlog}/comments/${id}`, token);
         },
       );
-      await check('DELETE a query or answer in the Tech Query Blog', removable, async (token) => {
-        const id = await insertComment(t.db, { blogId: techQueryBlog, authorId: users.member.id });
-        return app.del(`/blogs/${techQueryBlog}/comments/${id}`, token);
+      await check('DELETE a public Tech query (its author included)', removable, async (token) => {
+        const id = await insertQuery(t.db, {
+          topicId: techTopic,
+          authorId: users.member.id,
+          visibility: 'public',
+        });
+        return app.del(`/queries/${id}`, token);
       });
+      await check('DELETE an answer to a public Tech query', removable, async (token) => {
+        const id = await insertReply(t.db, { queryId: publicQuery, authorId: users.techAmb.id });
+        return app.del(`/queries/${publicQuery}/replies/${id}`, token);
+      });
+      // A private query: its author sees it but may not remove it; others outside see nothing.
+      const privateRemovable = expect(
+        { visitor: 401, ...each(NOT_APPROVED, 403), member: 403, techAmb: 204, admin: 204 },
+        404,
+      );
+      await check('DELETE a private Tech query', privateRemovable, async (token) => {
+        const id = await insertQuery(t.db, {
+          topicId: techTopic,
+          authorId: users.member.id,
+          visibility: 'private',
+        });
+        return app.del(`/queries/${id}`, token);
+      });
+      await check('DELETE an answer to a private Tech query', privateRemovable, async (token) => {
+        const id = await insertReply(t.db, { queryId: privateQuery, authorId: users.techAmb.id });
+        return app.del(`/queries/${privateQuery}/replies/${id}`, token);
+      });
+      // An answer can't be reached through another query's URL.
+      const adminToken = await tokens.sign(users.admin.id);
+      assert.equal(
+        (await app.del(`/queries/${publicQuery}/replies/${privateAnswer}`, adminToken)).status,
+        404,
+      );
       // A Tech ambassador can't reach a Legal comment by naming a Tech blog in the URL.
       const techToken = await tokens.sign(users.techAmb.id);
       assert.equal(
@@ -452,22 +534,21 @@ describe(
       );
     });
 
-    it('lets only admins remove a whole Query Blog, even in an ambassador’s own category', async () => {
-      const adminsOnly = expect({ visitor: 401, admin: 204 }, 403);
-      await check('DELETE /blogs/:queryBlog', adminsOnly, async (token, actor) => {
-        // One Query Blog per category: only the admin's attempt removes it, then it is re-made.
-        const res = await app.del(`/blogs/${techQueryBlog}`, token);
-        if (actor === 'admin') {
-          techQueryBlog = await insertBlog(t.db, {
-            authorId: users.admin.id,
-            type: 'query',
-            categoryIds: [cat.tech],
-          });
-        }
-        return res;
-      });
-      await check('DELETE /admin/query-blogs/:id', adminsOnly, (token) =>
-        app.del(`/admin/query-blogs/${techQueryBlog}`, token),
+    it('lets only admins remove a whole topic, even in an ambassador’s own category', async () => {
+      await check(
+        'DELETE /admin/query-topics/:id',
+        expect({ visitor: 401, admin: 204 }, 403),
+        async (token, actor) => {
+          const res = await app.del(`/admin/query-topics/${techTopic}`, token);
+          // One live topic per category: only the admin's attempt removes it, then it is re-made.
+          if (actor === 'admin') {
+            techTopic = await insertTopic(t.db, {
+              categoryId: cat.tech,
+              createdBy: users.admin.id,
+            });
+          }
+          return res;
+        },
       );
     });
 

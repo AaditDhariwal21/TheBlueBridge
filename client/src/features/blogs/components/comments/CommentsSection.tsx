@@ -1,23 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 
 import { Button } from '../../../../components/ui/Button';
-import {
-  canComment,
-  canModerate,
-  canPostQuery,
-  canReplyUnderQuery,
-} from '../../../auth/permissions';
 import { scrollIntoViewGently } from '../../../../lib/motion';
 import { MEDIA, useMediaQuery } from '../../../../lib/useMediaQuery';
 import { buildCommentTree } from '../../lib/commentTree';
 import { CONVERSATION_ID, THREAD_PARAM } from '../../lib/paths';
 import { plural } from '../../lib/text';
-import type { CommentSubject } from '../../model/types';
-import { useThread } from '../../state/hooks';
-import { useBlogActor } from '../../state/viewer';
+import type { Comment } from '../../model/types';
+import { COMMENT_MAX } from '../../model/validation';
+import type { ThreadResult } from '../../state/hooks';
 import { ArrowLeftIcon } from '../shared/Icons';
-import { JoinPrompt } from '../shared/JoinPrompt';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { StateMessage } from '../../../../components/ui/StateMessage';
 import { CommentComposer } from './CommentComposer';
@@ -26,17 +19,37 @@ import {
   COMMENT_HASH,
   commentDomId,
   ThreadUiContext,
+  type CommentTag,
   type ThreadCopy,
   type ThreadUi,
 } from './threadContext';
 
+/** What the viewer may do in this conversation, decided by the page (features/auth/permissions). */
+export interface ThreadAccess {
+  /** Start a top-level entry: a comment; an answer or a follow-up. */
+  canPost: boolean;
+  /** Reply to any live entry. */
+  canReply: boolean;
+  /** Remove any entry. */
+  canRemove: boolean;
+}
+
 interface CommentsSectionProps {
-  subject: CommentSubject;
+  thread: ThreadResult;
   copy: ThreadCopy;
-  /** The blog's author, tagged "Author" in the thread. Null on Query Blogs. */
-  authorId: string | null;
-  /** The blog's categories: they decide who moderates, and on a Query Blog who answers. */
-  categoryIds: readonly string[];
+  access: ThreadAccess;
+  /** The tag beside each author's name, if any (threadContext.ts). */
+  tagOf: (comment: Comment) => CommentTag | null;
+  /** Above the composer, e.g. who may answer here. */
+  intro?: ReactNode;
+  /** In place of the composer for someone who can't post. */
+  cannotPost: ReactNode;
+  /** The number of entries beside the heading. */
+  showCount?: boolean;
+  /** Top-level entries newest first (a blog's comments) or oldest first (a query's answers). */
+  order?: 'newest' | 'oldest';
+  /** The longest entry accepted; a blog comment's by default. */
+  maxLength?: number;
 }
 
 const toggled = (set: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<string> => {
@@ -51,18 +64,24 @@ const EMPTY: ReadonlySet<string> = new Set();
 const ZERO_WIDTH_SPACE = String.fromCharCode(0x200b);
 
 /**
- * A full conversation: heading, composer and the threaded list. Also renders
- * the focused "continue thread" view when `?thread=<commentId>` is present,
- * which re-roots the conversation at that comment with fresh indentation.
+ * A full conversation: heading, composer and the threaded list, for a blog's comments or a
+ * query's answers. Also renders the focused "continue thread" view when `?thread=<commentId>`
+ * is present, which re-roots the conversation at that comment with fresh indentation.
  */
-export function CommentsSection({ subject, copy, authorId, categoryIds }: CommentsSectionProps) {
-  const { comments, status, retry, post, remove } = useThread(subject);
-  const tree = useMemo(() => buildCommentTree(comments), [comments]);
-  const actor = useBlogActor();
-  const isQueryBlog = subject.kind === 'query';
-  const canPostTopLevel = isQueryBlog ? canPostQuery(actor) : canComment(actor);
-  const canRemove = canModerate(actor, categoryIds);
-  const [queryCategoryId] = categoryIds;
+export function CommentsSection({
+  thread,
+  copy,
+  access,
+  tagOf,
+  intro,
+  cannotPost,
+  showCount = false,
+  order = 'newest',
+  maxLength = COMMENT_MAX,
+}: CommentsSectionProps) {
+  const { comments, status, retry, post, remove } = thread;
+  const tree = useMemo(() => buildCommentTree(comments, order), [comments, order]);
+  const { canRemove } = access;
   const maxDepth = useMediaQuery(MEDIA.sm) ? 3 : 2;
 
   const [collapsed, setCollapsed] = useState(EMPTY);
@@ -181,29 +200,18 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
     }
   }, [focusId]);
 
-  // On a discussion blog any approved member may reply. Under a query (at any
-  // depth) the rule depends on who asked it, so walk up to the query itself.
+  // Any live entry, for whoever may reply in this conversation.
   const canReply = useCallback(
-    (commentId: string) => {
-      if (tree.byId.get(commentId)?.comment.removed !== false) return false;
-      if (!isQueryBlog) return canComment(actor);
-      let node = tree.byId.get(commentId);
-      while (node?.comment.parentId) node = tree.byId.get(node.comment.parentId);
-      if (!node || queryCategoryId === undefined) return false;
-      // A removed query has no author: only the topic's ambassadors and admins may answer.
-      return canReplyUnderQuery(actor, {
-        authorId: node.comment.author?.id ?? null,
-        categoryId: queryCategoryId,
-      });
-    },
-    [isQueryBlog, actor, tree.byId, queryCategoryId],
+    (commentId: string) => access.canReply && tree.byId.get(commentId)?.comment.removed === false,
+    [access.canReply, tree.byId],
   );
 
   const ui = useMemo<ThreadUi>(
     () => ({
       copy,
       maxDepth,
-      authorId,
+      maxLength,
+      tagOf,
       byId: tree.byId,
       collapsed: shownCollapsed,
       toggleCollapsed: (id) => {
@@ -223,12 +231,15 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
         setReplyingTo(null);
       },
       postReply,
-      continueTo: (id) => ({ search: `?${THREAD_PARAM}=${encodeURIComponent(id)}` }),
+      continueTo: (id) => ({
+        search: `?${THREAD_PARAM}=${encodeURIComponent(id)}`,
+      }),
     }),
     [
       copy,
       maxDepth,
-      authorId,
+      maxLength,
+      tagOf,
       tree.byId,
       shownCollapsed,
       shownExpanded,
@@ -242,7 +253,6 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
   );
 
   const [one, many] = copy.entryNoun;
-  // Shown beside a blog's "Comments" heading only.
   const total = plural(comments.length, one, many);
   const loading = status === 'loading';
 
@@ -310,7 +320,9 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
   } else {
     body = (
       <>
-        <p className="mb-1 text-xs text-text-muted">Newest first</p>
+        <p className="mb-1 text-xs text-text-muted">
+          {order === 'newest' ? 'Newest first' : 'Oldest first'}
+        </p>
         <ul className="divide-y divide-border border-t border-border">
           {tree.roots.map((root) => (
             <li key={root.comment.id} className="py-6 sm:py-7">
@@ -336,8 +348,7 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
           className="flex flex-wrap items-center gap-3 text-h3 sm:text-lead"
         >
           {copy.heading}
-          {/* A Query Blog's count is already under its description. */}
-          {!loading && !isQueryBlog && (
+          {!loading && showCount && (
             <span className="rounded-full border border-border px-2.5 py-0.5 font-sans text-sm text-text-muted">
               {total}
             </span>
@@ -346,21 +357,17 @@ export function CommentsSection({ subject, copy, authorId, categoryIds }: Commen
 
         {!focusId && (
           <div className="mt-5 mb-8">
-            {isQueryBlog && (
-              <p className="mb-3 text-xs text-text-muted">
-                Any approved member can ask. Ambassadors for this topic answer, and whoever asked
-                can reply under their own query.
-              </p>
-            )}
-            {canPostTopLevel ? (
+            {intro}
+            {access.canPost ? (
               <CommentComposer
                 label={copy.composerLabel}
                 placeholder={copy.composerPlaceholder}
                 submitLabel={copy.composerSubmit}
                 onSubmit={postTopLevel}
+                maxLength={maxLength}
               />
             ) : (
-              <JoinPrompt action={isQueryBlog ? 'ask a query' : 'comment'} />
+              cannotPost
             )}
           </div>
         )}

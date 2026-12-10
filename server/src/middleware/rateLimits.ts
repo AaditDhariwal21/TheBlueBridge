@@ -63,7 +63,7 @@ export function referralAttemptRateLimit(clientIpHeader: ClientIpHeader | null) 
 }
 
 /**
- * Posting blogs, Query Blogs and comments, counted per member (not per IP) so
+ * Posting blogs, comments, queries and replies, counted per member (not per IP) so
  * one account can't flood the site. Mount after requireAuth.
  */
 export function writeRateLimit() {

@@ -1,4 +1,4 @@
-import type { UserRole, UserStatus } from '../db/schema.ts';
+import type { QueryVisibility, UserRole, UserStatus } from '../db/schema.ts';
 
 /**
  * Who may do what. Pure functions with no I/O, so every endpoint asks the same
@@ -6,13 +6,18 @@ import type { UserRole, UserStatus } from '../db/schema.ts';
  *
  * - Only `approved` accounts have any role power. Everyone else (visitors,
  *   represented as null, and pending/rejected/suspended users) can only browse.
- * - member:     writes discussion blogs, comments and replies, posts queries.
+ * - member:     writes discussion blogs, comments and replies, asks queries.
  * - ambassador: member powers, plus answers queries and moderates, but only in
- *               their own categories (1 to 3). Inside a Query Blog only: an
- *               ambassador never removes a whole Query Blog.
+ *               their own categories (1 to 3). Inside a topic of Queries only: an
+ *               ambassador never removes a whole topic.
  * - admin:      ambassador powers in every category; the only role that starts
- *               and removes Query Blogs (one per category), approves applications,
+ *               and removes topics of Queries (one per category), approves applications,
  *               promotes members to ambassador and back, and uses the admin panel.
+ * - Queries are public or private. A public query is for everyone signed in. A private query, with its
+ *   answers and replies, is for its author, the approved ambassadors of its topic's category
+ *   and approved admins only (canViewQuery); for anyone else it does not exist. Every read and
+ *   write of a query goes through canViewQuery first, and lists apply the same rule through
+ *   privateQueryAudience.
  * - The author of a query, of any role, may reply under their own query.
  * - A rejected applicant may reapply (back to pending).
  * - Any approved account changes its own profile photo, and nobody else's.
@@ -50,27 +55,81 @@ export function canComment(actor: Actor | null): boolean {
   return isApproved(actor);
 }
 
-/** Post a query (a top-level comment) on any query blog. */
-export function canPostQuery(actor: Actor | null): boolean {
+/** Ask a query, public or private, in any topic. */
+export function canAskQuery(actor: Actor | null): boolean {
   return isApproved(actor);
 }
 
+/** What decides who may see and act on a query. */
+export interface QueryAccess {
+  readonly authorId: string;
+  /** Its topic's category. */
+  readonly categoryId: string;
+  readonly visibility: QueryVisibility;
+}
+
 /**
- * Reply under a query: its author, an ambassador for the topic, or an admin. `authorId` is
- * null when the query itself was removed: its author then has no special say.
+ * Who may read private queries, as data rather than a yes/no, so that lists, counts and
+ * notifications filter in SQL by exactly the rule canViewQuery applies to one query (the
+ * queries repository compiles it: privateQueryFilter).
+ * - `all`: approved admins.
+ * - `scoped`: one's own private queries (`authorId`; null for a visitor), and for an approved
+ *   ambassador those in her categories. Pending, rejected and suspended accounts, and members,
+ *   see only their own.
  */
-export function canReplyUnderQuery(
-  actor: ScopedActor | null,
-  query: { readonly authorId: string | null; readonly categoryId: string },
-): boolean {
-  if (!isApproved(actor)) return false;
+export type PrivateQueryAudience =
+  | { readonly kind: 'all' }
+  | {
+      readonly kind: 'scoped';
+      readonly authorId: string | null;
+      readonly categoryIds: readonly string[];
+    };
+
+export function privateQueryAudience(actor: ScopedActor | null): PrivateQueryAudience {
+  if (isApproved(actor) && actor.role === 'admin') return { kind: 'all' };
+  return {
+    kind: 'scoped',
+    authorId: actor?.id ?? null,
+    categoryIds: isApproved(actor) && actor.role === 'ambassador' ? actor.categoryIds : [],
+  };
+}
+
+/**
+ * See a query with its answers and replies. Public: everyone signed in. Private: its
+ * author, the approved ambassadors of its topic's category and approved admins. The actor's
+ * role, status and categories must be read from the database for this request.
+ */
+export function canViewQuery(actor: ScopedActor | null, query: QueryAccess): boolean {
+  if (actor === null) return false;
+  if (query.visibility === 'public') return true;
+  const audience = privateQueryAudience(actor);
+  return (
+    audience.kind === 'all' ||
+    audience.authorId === query.authorId ||
+    audience.categoryIds.includes(query.categoryId)
+  );
+}
+
+/**
+ * Post under a query: an answer, or a reply anywhere in its thread. Approved ambassadors of its
+ * topic's category and approved admins (answers), and its approved author (follow-ups).
+ */
+export function canReplyToQuery(actor: ScopedActor | null, query: QueryAccess): boolean {
+  if (!isApproved(actor) || !canViewQuery(actor, query)) return false;
   return actor.id === query.authorId || hasCategoryPower(actor, [query.categoryId]);
 }
 
 /**
- * Delete a discussion blog, or a comment or query on a blog tagged with these
- * categories. A whole Query Blog needs canDeleteQueryBlog.
+ * Remove a query, or an answer or reply under it: approved ambassadors of its topic's category
+ * and approved admins. Authors do not remove their own (as with comments).
  */
+export function canModerateQuery(actor: ScopedActor | null, query: QueryAccess): boolean {
+  return (
+    isApproved(actor) && canViewQuery(actor, query) && hasCategoryPower(actor, [query.categoryId])
+  );
+}
+
+/** Delete a discussion blog, or a comment on a blog tagged with these categories. */
 export function canModerate(
   actor: ScopedActor | null,
   blogCategoryIds: readonly string[],
@@ -83,13 +142,13 @@ export function canUseAdminPanel(actor: Actor | null): boolean {
   return isApproved(actor) && actor.role === 'admin';
 }
 
-/** Start a category's Query Blog (the database allows one per category). Admins only. */
-export function canCreateQueryBlog(actor: Actor | null): boolean {
+/** Start a category's topic of Queries (the database allows one live per category). Admins only. */
+export function canStartQueryTopic(actor: Actor | null): boolean {
   return canUseAdminPanel(actor);
 }
 
-/** Remove a whole Query Blog with its queries. Admins only; ambassadors moderate inside it. */
-export function canDeleteQueryBlog(actor: Actor | null): boolean {
+/** Remove a whole topic with all its queries, private ones included. Admins only. */
+export function canRemoveQueryTopic(actor: Actor | null): boolean {
   return canUseAdminPanel(actor);
 }
 
