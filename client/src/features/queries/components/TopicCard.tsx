@@ -63,6 +63,9 @@ export function TopicCard({ topic, variant = 'card', current = false }: TopicCar
       {card && (
         <p className="mt-1.5 line-clamp-3 text-sm text-text-secondary">{topic.description}</p>
       )}
+      {!topic.hasAmbassadors && (
+        <p className="mt-2 text-meta text-text-muted">No ambassadors yet</p>
+      )}
       <p
         className={cn(
           'flex flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-text',

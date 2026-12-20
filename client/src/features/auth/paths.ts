@@ -5,6 +5,7 @@ export const AUTH_PATHS = {
   signUp: '/sign-up',
   account: '/account',
   reapply: '/account/reapply',
+  editProfile: '/account/profile',
 } as const;
 
 /** A same-site path from ?next=, or null. Blocks open redirects ("//evil.com", "https:..."). */

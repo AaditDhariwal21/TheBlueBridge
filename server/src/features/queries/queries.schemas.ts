@@ -4,6 +4,7 @@ import { QUERY_LIMITS } from '../../../../shared/limits.ts';
 import { QUERY_STATUSES, QUERY_VISIBILITIES } from '../../db/schema.ts';
 import { cursorParam } from '../../lib/cursor.ts';
 import { multilineText, singleLineText } from '../../lib/validation.ts';
+import { canAskAnonymously } from '../../policies/permissions.ts';
 
 /** GET /queries: one tab (public or private), optionally one topic and one status. */
 export const listQueriesQuery = z.strictObject({
@@ -23,14 +24,21 @@ export const listActivityQuery = z.strictObject({
 });
 
 /**
- * POST /queries. Visibility has no default: the asker always chooses, and it never changes
- * (there is no endpoint or field that updates it).
+ * POST /queries. Visibility has no default: the asker always chooses. `anonymous` (default
+ * false) is for public queries only. Neither ever changes (there is no endpoint or field that
+ * updates them).
  */
-export const askQueryBody = z.strictObject({
-  topicId: z.uuid({ error: 'Choose a topic.' }),
-  visibility: z.enum(QUERY_VISIBILITIES, { error: 'Choose who can see your query.' }),
-  body: multilineText(1, QUERY_LIMITS.bodyMax, 'Write your query first.'),
-});
+export const askQueryBody = z
+  .strictObject({
+    topicId: z.uuid({ error: 'Choose a topic.' }),
+    visibility: z.enum(QUERY_VISIBILITIES, { error: 'Choose who can see your query.' }),
+    anonymous: z.boolean({ error: 'Choose whether to post anonymously.' }).default(false),
+    body: multilineText(1, QUERY_LIMITS.bodyMax, 'Write your query first.'),
+  })
+  .refine((input) => !input.anonymous || canAskAnonymously(input.visibility), {
+    error: 'Only a public query can be anonymous.',
+    path: ['anonymous'],
+  });
 
 /** POST /queries/:id/replies. */
 export const replyBody = z.strictObject({

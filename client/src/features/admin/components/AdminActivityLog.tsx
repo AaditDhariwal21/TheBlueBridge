@@ -37,7 +37,8 @@ export function AdminActivityLog() {
             Activity log
           </h2>
           <p className="mt-1 text-sm text-text-muted">
-            Approvals, role changes and query topic changes. Entries can’t be edited or removed.
+            Admin decisions, category and query topic changes, and members’ profile edits. Entries
+            can’t be edited or removed.
           </p>
         </div>
         <SelectMenu
@@ -70,7 +71,7 @@ export function AdminActivityLog() {
           </StateMessage>
         ) : status === 'ready' && items.length === 0 ? (
           <StateMessage role="status" headingLevel="h3" title="Nothing here yet">
-            {action ? 'No entries of this kind.' : 'Admin actions will be listed here.'}
+            {action ? 'No entries of this kind.' : 'Actions will be listed here.'}
           </StateMessage>
         ) : items.length === 0 ? (
           <div className="flex flex-col gap-5 border-y border-border py-5">
@@ -102,17 +103,29 @@ export function AdminActivityLog() {
 }
 
 function LogEntry({ entry }: { entry: AdminActionEntry }) {
+  // A profile edit is her own: "<name> edited their profile", with nothing after it.
   const target =
-    entry.target.type === 'query_topic' ? `“${entry.target.label}”` : entry.target.label;
+    entry.action === 'profile_edited'
+      ? null
+      : entry.target.type === 'user'
+        ? entry.target.label
+        : `“${entry.target.label}”`;
   return (
     <li className="flex flex-col gap-1 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
       <div className="min-w-0">
         <p className="wrap-break-word">
-          <span className="font-medium">{entry.admin.name}</span> {ACTION_LABELS[entry.action].verb}{' '}
-          <span className="font-medium">{target}</span>
+          <span className="font-medium">{entry.admin.name}</span> {ACTION_LABELS[entry.action].verb}
+          {target !== null && (
+            <>
+              {' '}
+              <span className="font-medium">{target}</span>
+            </>
+          )}
         </p>
         {entry.details && (
-          <p className="mt-1 text-sm text-text-muted">{describeDetails(entry.details)}</p>
+          <p className="mt-1 text-sm text-text-muted">
+            {describeDetails(entry.action, entry.details)}
+          </p>
         )}
         {entry.reason && (
           <p className="mt-1 text-sm wrap-break-word text-text-muted">Reason: {entry.reason}</p>

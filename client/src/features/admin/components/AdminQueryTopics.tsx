@@ -108,7 +108,7 @@ export function AdminQueryTopics() {
                   <p className="mt-1 text-sm text-text-muted">{topic.description}</p>
                   {!topic.hasAmbassadors && (
                     <p className="mt-2 text-xs text-text-muted">
-                      No approved ambassador covers {topic.category.name} yet.
+                      No ambassadors yet: no approved ambassador covers {topic.category.name}.
                     </p>
                   )}
                 </div>

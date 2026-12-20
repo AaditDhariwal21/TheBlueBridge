@@ -11,13 +11,12 @@ import { ArticleSkeleton } from '../features/blogs/components/article/ArticleSke
 import { BackLink } from '../features/blogs/components/shared/BackLink';
 import { CategoryChip } from '../features/blogs/components/shared/CategoryChip';
 import { LockIcon } from '../features/blogs/components/shared/Icons';
-import { useBlogActor } from '../features/blogs/state/viewer';
 import { QueriesLayout } from '../features/queries/components/QueriesLayout';
 import { QueryThread } from '../features/queries/components/QueryThread';
 import { RemoveQuery } from '../features/queries/components/RemoveQuery';
 import { StatusBadge, VisibilityBadge } from '../features/queries/components/QueryBadges';
 import { queriesPath, QUERIES_PATH } from '../features/queries/lib/paths';
-import type { Query } from '../features/queries/model/types';
+import { ANONYMOUS_AUTHOR, type Query } from '../features/queries/model/types';
 import { useQueryPage } from '../features/queries/state/hooks';
 
 /**
@@ -91,16 +90,15 @@ export function QueryPage() {
 
 /** The question, laid out as a blog is. */
 function QueryArticle({ query }: { query: Query }) {
-  const actor = useBlogActor();
   const { author, topic } = query;
   const isPrivate = query.visibility === 'private';
   return (
     <article aria-labelledby="page-title">
       <ArticleHeader
         title={`${isPrivate ? 'Private query' : 'Query'} in ${topic.title}`}
-        author={author}
+        author={author ?? ANONYMOUS_AUTHOR}
         createdAt={query.createdAt}
-        role={author.role}
+        {...(author && { role: author.role })}
       >
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <CategoryChip category={topic.category} />
@@ -111,8 +109,18 @@ function QueryArticle({ query }: { query: Query }) {
           <p className="mt-4 flex gap-2 border border-border bg-surface px-3 py-2 text-sm text-text-muted">
             <LockIcon className="mt-0.5 size-4 shrink-0 text-text" />
             <span>
-              Only {actor?.id === author.id ? 'you' : 'the person who asked'}, the ambassadors of{' '}
-              {topic.title} and admins can see this query and its answers.
+              Only {query.mine ? 'you' : 'the person who asked'}, the ambassadors of {topic.title}{' '}
+              and admins can see this query and its answers.
+            </span>
+          </p>
+        )}
+        {query.anonymous && query.mine && (
+          <p className="mt-4 flex gap-2 border border-border bg-surface px-3 py-2 text-sm text-text-muted">
+            <span>
+              <strong className="font-medium text-text">
+                Posted anonymously, only you can see this is yours.
+              </strong>{' '}
+              Your replies under it are anonymous too.
             </span>
           </p>
         )}

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CATEGORY_COLORS } from '../../../../shared/categories.ts';
 import { BLOG_LIMITS } from '../../../../shared/limits.ts';
 import { cursorCodec, cursorParam, pgTimestamp, type Cursor } from '../../lib/cursor.ts';
 import { parseRichDoc, toPlainText, type RichDoc } from '../../lib/richText.ts';
@@ -14,7 +15,12 @@ export const listFeedQuery = z.strictObject({
 });
 
 /** Feed search limits. The client mirrors these (client/src/features/blogs/model/validation.ts). */
-export const FEED_SEARCH_LIMITS = { queryMin: 2, queryMax: 100, maxCategories: 10 } as const;
+/** Every category can be chosen at once: there is one per palette colour at most. */
+export const FEED_SEARCH_LIMITS = {
+  queryMin: 2,
+  queryMax: 100,
+  maxCategories: CATEGORY_COLORS.length,
+} as const;
 
 /** A search result's sort key: relevance (numeric text, exact), then created_at and id. */
 export const searchCursor = cursorCodec(

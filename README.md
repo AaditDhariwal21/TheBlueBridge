@@ -50,7 +50,7 @@ server at runtime. `npm run typecheck` is what checks the types.
 | `npm run test:integration`                           | Server integration tests (API, constraints, RLS, query plans, migrations)           |
 | `npm run test:db:down -w server`                     | Stop and discard the test Postgres                                                  |
 | `npm run db:migrate -w server`                       | Apply pending SQL migrations to `DATABASE_URL` (list: `docs/DATABASE.md`)           |
-| `npm run db:seed -w server`                          | Insert the five categories and their colours (safe to repeat)                       |
+| `npm run db:seed -w server`                          | Insert the starting categories if missing (never changes admins' edits; repeatable) |
 | `npm run db:migrate:prod -w server` / `db:seed:prod` | The same against PROD, using `server/.env.production.local`                         |
 | `npm run preview -w client`                          | Serve the built client locally (proxies `/api`)                                     |
 | `npm run start -w server`                            | Run the API in production mode                                                      |

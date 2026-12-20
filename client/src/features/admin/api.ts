@@ -4,8 +4,11 @@ import { getAccessToken } from '../auth/session';
 import type { Role } from '../auth/types';
 import { toReferralsPage } from '../referrals/api';
 import type { Referral, ReferralsDto } from '../referrals/types';
+import type { Category } from '../categories/types';
 import type {
   AdminAction,
+  AdminCategories,
+  CategoryInput,
   AdminActionEntry,
   AdminMember,
   AdminMemberSummary,
@@ -17,7 +20,7 @@ import type {
 /** Every call needs an approved admin; the API checks that on each request. */
 async function adminRequest(
   path: string,
-  options: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
+  options: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<unknown> {
   return apiRequest(`/admin${path}`, { ...options, token: await getAccessToken() });
 }
@@ -33,6 +36,31 @@ function pageParams(
   if (cursor !== null) params.set('cursor', cursor);
   for (const [key, value] of Object.entries(extra)) if (value) params.set(key, value);
   return params.toString();
+}
+
+/** Every category with the palette, to add or edit one. */
+export async function fetchAdminCategories(signal: AbortSignal): Promise<AdminCategories> {
+  return (await adminRequest('/categories', { signal })) as AdminCategories;
+}
+
+/** Adds a category; the API stores the name in display form and answers with it. */
+export async function createCategory(input: CategoryInput): Promise<Category> {
+  const data = (await adminRequest('/categories', { method: 'POST', body: input })) as {
+    category: Category;
+  };
+  return data.category;
+}
+
+/** Renames or recolours a category (only what is given changes). */
+export async function updateCategory(
+  id: string,
+  input: Partial<Pick<CategoryInput, 'name' | 'color'>> & Pick<CategoryInput, 'reason'>,
+): Promise<Category> {
+  const data = (await adminRequest(`/categories/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: input,
+  })) as { category: Category };
+  return data.category;
 }
 
 export async function fetchOverview(signal: AbortSignal): Promise<AdminOverview> {

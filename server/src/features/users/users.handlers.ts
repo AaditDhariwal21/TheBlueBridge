@@ -4,8 +4,8 @@ import type { Db } from '../../db/schema.ts';
 import type { AvatarStorage } from '../../lib/avatarStorage.ts';
 import { parseInput } from '../../lib/validation.ts';
 import { viewerOf } from '../../middleware/authenticate.ts';
-import { applicationBody } from './users.schemas.ts';
-import { changeAvatar, getMe, reapply, removeAvatar } from './users.service.ts';
+import { applicationBody, profileBody } from './users.schemas.ts';
+import { changeAvatar, editProfile, getMe, reapply, removeAvatar } from './users.service.ts';
 
 interface Deps {
   db: Db;
@@ -39,5 +39,13 @@ export function reapplyHandler({ db, avatars }: Deps): RequestHandler {
     const input = parseInput(applicationBody, req.body);
     const deps = { db, avatarUrl: avatars.urlOf, log: req.log };
     res.json({ user: await reapply(deps, viewerOf(req), input) });
+  };
+}
+
+/** The approved account's whole editable profile; answers with her updated profile. */
+export function editProfileHandler({ db, avatars }: Deps): RequestHandler {
+  return async (req, res) => {
+    const input = parseInput(profileBody, req.body);
+    res.json({ user: await editProfile({ db, avatarUrl: avatars.urlOf }, viewerOf(req), input) });
   };
 }

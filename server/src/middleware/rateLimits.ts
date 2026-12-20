@@ -102,6 +102,20 @@ export function avatarRateLimit() {
 }
 
 /**
+ * Saving one's own profile, per account. Each save that changes something adds an entry to the
+ * activity log, so the budget keeps that log readable (a few corrections in a row are fine).
+ * Mount after requireAuth.
+ */
+export function profileEditRateLimit() {
+  return rateLimit({
+    ...common,
+    windowMs: 15 * 60_000,
+    limit: 10,
+    keyGenerator: (req) => 'profile:' + viewerOf(req).id,
+  });
+}
+
+/**
  * Reading one's notifications (the bell polls about once a minute per open tab, plus focus
  * refreshes) and marking them read, per account. Mount after requireAuth.
  */

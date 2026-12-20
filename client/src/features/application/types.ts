@@ -44,11 +44,13 @@ export interface ApplicationDetails {
   weeklyHours: ProfileOption | null;
 }
 
-/** What POST /api/me/reapply takes, and sign-up takes with the account fields. */
-export interface ApplicationInput {
+/**
+ * What PUT /api/me/profile takes: every application answer except the mobile number, role and
+ * categories. `weeklyHours` is for ambassadors only (null for everyone else).
+ */
+export interface ProfileInput {
   name: string;
   maidenName: string | null;
-  phoneNumber: string;
   city: string;
   state: string;
   country: string;
@@ -66,7 +68,12 @@ export interface ApplicationInput {
   journeyStageOther: string | null;
   joinReasons: string[];
   joinReasonOther: string | null;
+  weeklyHours: string | null;
+}
+
+/** What POST /api/me/reapply takes, and sign-up takes with the account fields. */
+export interface ApplicationInput extends ProfileInput {
+  phoneNumber: string;
   appliedRole: AppliedRole;
   categoryIds: string[];
-  weeklyHours: string | null;
 }

@@ -108,11 +108,14 @@ const country = z
   .transform((value) => value.trim().toUpperCase())
   .refine(isCountryCode, { error: 'Choose your country from the list.' });
 
-/** Every application answer. Spread into the sign-up body too. */
-export const applicationFields = {
+/**
+ * The answers someone can change later on their own profile (PUT /me/profile): every
+ * application answer except the mobile number, the role and an ambassador's categories and
+ * hours. Same rules as at sign-up.
+ */
+export const profileFields = {
   name: singleLineText(1, L.nameMax, 'Enter your full name.'),
   maidenName: optionalSingleLineText(L.maidenNameMax),
-  phoneNumber,
   city: singleLineText(1, L.cityMax, 'Enter your city.'),
   state: singleLineText(1, L.stateMax, 'Enter your state.'),
   country,
@@ -133,7 +136,16 @@ export const applicationFields = {
   journeyStageOther: optionalSingleLineText(L.otherMax),
   joinReasons: optionCodes('Choose at least one reason.'),
   joinReasonOther: optionalSingleLineText(L.otherMax),
+};
 
+const weeklyHours = optionCode('Choose how many hours a week you can offer.')
+  .nullable()
+  .default(null);
+
+/** Every application answer. Spread into the sign-up body too. */
+export const applicationFields = {
+  ...profileFields,
+  phoneNumber,
   appliedRole: z.enum(['member', 'ambassador'], { error: 'Choose member or ambassador.' }),
   categoryIds: z
     .array(z.uuid({ error: 'Choose categories from the list.' }))
@@ -141,10 +153,28 @@ export const applicationFields = {
       error: `Choose up to ${L.ambassadorCategoriesMax} categories.`,
     })
     .default([]),
-  weeklyHours: optionCode('Choose how many hours a week you can offer.').nullable().default(null),
+  weeklyHours,
 };
 
+type ProfileShape = z.output<z.ZodObject<typeof profileFields>>;
 type ApplicationShape = z.output<z.ZodObject<typeof applicationFields>>;
+
+/** "Other" needs its text, wherever it is chosen. */
+function checkOtherAnswers(input: ProfileShape, ctx: z.RefinementCtx): void {
+  const other = 'Tell us a little more.';
+  const issue = (path: keyof ProfileShape) => {
+    ctx.addIssue({ code: 'custom', path: [path], message: other });
+  };
+  if (input.jodhpurConnections.includes(OTHER_OPTION) && input.connectionOther === null) {
+    issue('connectionOther');
+  }
+  if (input.journeyStage === OTHER_OPTION && input.journeyStageOther === null) {
+    issue('journeyStageOther');
+  }
+  if (input.joinReasons.includes(OTHER_OPTION) && input.joinReasonOther === null) {
+    issue('joinReasonOther');
+  }
+}
 
 /**
  * Rules across fields: "Other" needs its text, and only ambassadors choose categories and
@@ -154,16 +184,7 @@ export function checkApplication(input: ApplicationShape, ctx: z.RefinementCtx):
   const issue = (path: keyof ApplicationShape, message: string) => {
     ctx.addIssue({ code: 'custom', path: [path], message });
   };
-  const other = 'Tell us a little more.';
-  if (input.jodhpurConnections.includes(OTHER_OPTION) && input.connectionOther === null) {
-    issue('connectionOther', other);
-  }
-  if (input.journeyStage === OTHER_OPTION && input.journeyStageOther === null) {
-    issue('journeyStageOther', other);
-  }
-  if (input.joinReasons.includes(OTHER_OPTION) && input.joinReasonOther === null) {
-    issue('joinReasonOther', other);
-  }
+  checkOtherAnswers(input, ctx);
 
   const { ambassadorCategoriesMin: min, ambassadorCategoriesMax: max } = L;
   if (input.appliedRole === 'ambassador') {
@@ -183,7 +204,7 @@ export function checkApplication(input: ApplicationShape, ctx: z.RefinementCtx):
 }
 
 /** "Other" text is kept only while "Other" is chosen. */
-export function clearUnusedOther<T extends ApplicationShape>(input: T): T {
+export function clearUnusedOther<T extends ProfileShape>(input: T): T {
   return {
     ...input,
     connectionOther: input.jodhpurConnections.includes(OTHER_OPTION) ? input.connectionOther : null,
@@ -199,3 +220,14 @@ export const applicationBody = z
   .transform(clearUnusedOther);
 
 export type ApplicationInput = z.output<typeof applicationBody>;
+
+/**
+ * PUT /me/profile: the whole editable profile, under the sign-up rules. Weekly hours go with it
+ * for ambassadors (required for them, refused for anyone else: the service knows the role).
+ */
+export const profileBody = z
+  .strictObject({ ...profileFields, weeklyHours })
+  .superRefine(checkOtherAnswers)
+  .transform(clearUnusedOther);
+
+export type ProfileInput = z.output<typeof profileBody>;

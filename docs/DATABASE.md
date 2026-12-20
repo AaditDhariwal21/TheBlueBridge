@@ -8,26 +8,29 @@ the result for Kysely.
 
 ## Migrations, in order
 
-| File                                | What it does                                                                  |
-| ----------------------------------- | ----------------------------------------------------------------------------- |
-| `0001_core_schema.sql`              | Types, tables and declarative constraints                                     |
-| `0002_integrity_triggers.sql`       | Cross-row rules (ambassador categories, one query container per category)     |
-| `0003_indexes.sql`                  | Secondary indexes 1–11                                                        |
-| `0004_lockdown.sql`                 | RLS on, no grants for `anon`/`authenticated`                                  |
-| `0005_category_colors.sql`          | `categories.color`                                                            |
-| `0006_blog_rich_content.sql`        | `blogs.content` (formatted bodies)                                            |
-| `0007_admin_action_logs.sql`        | The append-only admin action log, indexes 15–17                               |
-| `0008_member_directory.sql`         | `users.role_rank` and indexes 12–13 (directory, admin member list)            |
-| `0009_blog_search.sql`              | `blogs.search_vector` and index 14 (Feed full-text search)                    |
-| `0010_admin_member_order.sql`       | Index 18 (admin Community Directory order); drops index 13                    |
-| `0011_soft_delete_purge.sql`        | Live-only comment indexes, indexes 19–21, the 30-day purge + pg_cron          |
-| `0012_application_review.sql`       | `users.review_note`, rejection actions in the log, index 22                   |
-| `0013_profile_details.sql`          | Application option sets, answers on `users`, indexes 23–24, max 3             |
-| `0014_role_changes.sql`             | Role changes (promote, demote) in the log, `admin_action_logs.details`        |
-| `0015_profile_avatars.sql`          | `users.avatar_key` (profile photo key in R2)                                  |
-| `0016_category_change_requests.sql` | Ambassadors' category change requests, indexes 25–28, two log actions         |
-| `0017_notifications.sql`            | In-app notifications, indexes 29–35, the 60-day purge of read ones            |
-| `0018_queries.sql`                  | Queries (public and private) in their own tables, indexes 36–45 (expand step) |
+| File                                | What it does                                                                                                                 |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `0001_core_schema.sql`              | Types, tables and declarative constraints                                                                                    |
+| `0002_integrity_triggers.sql`       | Cross-row rules (ambassador categories, one query container per category)                                                    |
+| `0003_indexes.sql`                  | Secondary indexes 1–11                                                                                                       |
+| `0004_lockdown.sql`                 | RLS on, no grants for `anon`/`authenticated`                                                                                 |
+| `0005_category_colors.sql`          | `categories.color`                                                                                                           |
+| `0006_blog_rich_content.sql`        | `blogs.content` (formatted bodies)                                                                                           |
+| `0007_admin_action_logs.sql`        | The append-only admin action log, indexes 15–17                                                                              |
+| `0008_member_directory.sql`         | `users.role_rank` and indexes 12–13 (directory, admin member list)                                                           |
+| `0009_blog_search.sql`              | `blogs.search_vector` and index 14 (Feed full-text search)                                                                   |
+| `0010_admin_member_order.sql`       | Index 18 (admin Community Directory order); drops index 13                                                                   |
+| `0011_soft_delete_purge.sql`        | Live-only comment indexes, indexes 19–21, the 30-day purge + pg_cron                                                         |
+| `0012_application_review.sql`       | `users.review_note`, rejection actions in the log, index 22                                                                  |
+| `0013_profile_details.sql`          | Application option sets, answers on `users`, indexes 23–24, max 3                                                            |
+| `0014_role_changes.sql`             | Role changes (promote, demote) in the log, `admin_action_logs.details`                                                       |
+| `0015_profile_avatars.sql`          | `users.avatar_key` (profile photo key in R2)                                                                                 |
+| `0016_category_change_requests.sql` | Ambassadors' category change requests, indexes 25–28, two log actions                                                        |
+| `0017_notifications.sql`            | In-app notifications, indexes 29–35, the 60-day purge of read ones                                                           |
+| `0018_queries.sql`                  | Queries (public and private) in their own tables, indexes 36–45 (expand step)                                                |
+| `0019_category_management.sql`      | Category names in display form, unique ignoring case (index 46); a palette of 10 unique colours; category actions in the log |
+| `0020_anonymous_queries.sql`        | `queries.is_anonymous` (public queries only, never changed)                                                                  |
+| `0021_profile_edit_log.sql`         | `profile_edited` in the activity log (the member herself is the actor)                                                       |
 
 To deploy 0007–0010: run `npm run db:migrate:prod -w server` (it applies 0007, 0008, 0009,
 0010 in that order), then deploy the server and the client. Each is additive: existing columns,
@@ -72,17 +75,17 @@ data and re-applies them.
 
 ### `admin_action_logs` (0007)
 
-| Column         | Type          | Notes                                                                                                                                                                                                                                                                       |
-| -------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `log_id`       | `uuid` PK     |                                                                                                                                                                                                                                                                             |
-| `admin_id`     | `uuid`        | FK → `users` (`on delete restrict`)                                                                                                                                                                                                                                         |
-| `action`       | `text`        | `member_approved`, `ambassador_approved`, `member_rejected`, `ambassador_rejected` (0012), `member_promoted`, `ambassador_demoted` (0014), `query_blog_created`, `query_blog_deleted` (before 0018), `query_topic_created`, `query_topic_deleted` (0018) (check constraint) |
-| `target_type`  | `text`        | `user`, `blog` (before 0018) or `query_topic`, fixed by the action (check constraint)                                                                                                                                                                                       |
-| `target_id`    | `uuid`        | **No foreign key**, on purpose (see below)                                                                                                                                                                                                                                  |
-| `target_label` | `text`        | The target's name or title at the time, 1–200 characters                                                                                                                                                                                                                    |
-| `reason`       | `text` null   | Optional, trimmed, 1–500 characters. For approvals, rejections and role changes, the note to the member                                                                                                                                                                     |
-| `details`      | `jsonb` null  | Role changes only, required for them (0014, `admin_action_logs_details_check`): `fromRole`, `toRole`, `categories` given or removed, `weeklyHours`                                                                                                                          |
-| `created_at`   | `timestamptz` |                                                                                                                                                                                                                                                                             |
+| Column         | Type          | Notes                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log_id`       | `uuid` PK     |                                                                                                                                                                                                                                                                                                                                                                            |
+| `admin_id`     | `uuid`        | FK → `users` (`on delete restrict`)                                                                                                                                                                                                                                                                                                                                        |
+| `action`       | `text`        | `member_approved`, `ambassador_approved`, `member_rejected`, `ambassador_rejected` (0012), `member_promoted`, `ambassador_demoted` (0014), `query_blog_created`, `query_blog_deleted` (before 0018), `query_topic_created`, `query_topic_deleted` (0018), `category_created`, `category_renamed`, `category_recoloured` (0019), `profile_edited` (0021) (check constraint) |
+| `target_type`  | `text`        | `user`, `blog` (before 0018), `query_topic` or `category` (0019), fixed by the action (check constraint)                                                                                                                                                                                                                                                                   |
+| `target_id`    | `uuid`        | **No foreign key**, on purpose (see below)                                                                                                                                                                                                                                                                                                                                 |
+| `target_label` | `text`        | The target's name or title at the time, 1–200 characters                                                                                                                                                                                                                                                                                                                   |
+| `reason`       | `text` null   | Optional, trimmed, 1–500 characters. For approvals, rejections and role changes, the note to the member                                                                                                                                                                                                                                                                    |
+| `details`      | `jsonb` null  | Required for role changes (0014: `fromRole`, `toRole`, `categories`, `weeklyHours`), category requests, and category actions (0019: `{color}` when created, `{from, to}` names or colours when renamed or recoloured)                                                                                                                                                      |
+| `created_at`   | `timestamptz` |                                                                                                                                                                                                                                                                                                                                                                            |
 
 - **Deliberate denormalization.** The target is a plain id plus a snapshot label, so removing
   or renaming a target never blocks it or breaks the log, and an entry stays readable.
@@ -373,6 +376,7 @@ Numbering continues the list in `0003_indexes.sql`.
 | 43  | `query_replies_author_idx`                            | One person's replies: profile activity                                |
 | 44  | `queries_purge_idx`, `query_replies_purge_idx`        | The purge (partial: deleted only)                                     |
 | 45  | `notifications_topic_idx`, `_query_idx`, `_reply_idx` | The cascade when the purge removes a topic, query or reply            |
+| 46  | `categories_name_lower_key` (0019, unique)            | A category name taken, ignoring case (add and rename)                 |
 
 Already present and reused: `users_referral_code_idx` (11, who used a code: the account
 page's and the admin panel's referral lists), `users_pending_queue_idx` (10, the pending

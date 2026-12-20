@@ -9,11 +9,16 @@ import { AppError, validationError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
 import {
   canChangeAvatar,
+  canEditProfile,
   canReapply,
   type Actor,
   type ScopedActor,
 } from '../../policies/permissions.ts';
-import { getLatestRoleChangeNote, type RoleChangeNoteDto } from '../adminLog/adminLog.service.ts';
+import {
+  getLatestRoleChangeNote,
+  logProfileEdit,
+  type RoleChangeNoteDto,
+} from '../adminLog/adminLog.service.ts';
 import { allCategoriesExist, type Category } from '../categories/categories.service.ts';
 import { notify } from '../notifications/notifications.service.ts';
 import {
@@ -30,13 +35,16 @@ import {
   insertProfile,
   lockApplicant,
   lockAvatarKey,
+  lockEditableProfile,
   replaceAnswers,
   selectCategoryIds,
   setAvatarKey,
   updateApplication,
+  updateProfile,
   type ApplicationColumns,
+  type ProfileColumns,
 } from './users.repository.ts';
-import type { ApplicationInput } from './users.schemas.ts';
+import type { ApplicationInput, ProfileInput } from './users.schemas.ts';
 
 /**
  * The application answers beyond name, phone and occupation. Every field is null (or
@@ -184,10 +192,16 @@ export async function checkApplicationAnswers(
 }
 
 function toColumns(input: ApplicationInput, answers: ResolvedAnswers): ApplicationColumns {
+  return { ...toProfileColumns(input, answers), phoneNumber: input.phoneNumber };
+}
+
+function toProfileColumns(
+  input: Omit<ProfileInput, 'weeklyHours'>,
+  answers: ResolvedAnswers,
+): ProfileColumns {
   return {
     name: input.name,
     maidenName: input.maidenName,
-    phoneNumber: input.phoneNumber,
     city: input.city,
     state: input.state,
     country: input.country,
@@ -264,6 +278,92 @@ export async function reapply(
   });
   await notify(deps, { kind: 'application_received', userId: viewer.id });
   return getMe(db, deps.avatarUrl, { ...viewer, role: input.appliedRole, status: 'pending' });
+}
+
+/* ----------------------------------------------------------------- profile edit */
+
+/**
+ * PUT /me/profile: an approved account saves its own profile, live at once with no approval
+ * (author names and occupations are read from the profile wherever they are shown). Email,
+ * phone, role and an ambassador's categories are not part of it (categories change by request,
+ * features/categoryRequests). Hours a week are required for ambassadors and refused for anyone
+ * else, as at sign-up.
+ *
+ * Her row is locked, the role and status re-read under the lock, the answers replaced, and one
+ * "edited their profile" entry logged, all in one transaction. A save that changes nothing
+ * writes and logs nothing.
+ */
+export async function editProfile(
+  deps: { db: Db; avatarUrl: AvatarUrl },
+  viewer: Viewer,
+  input: ProfileInput,
+): Promise<MeDto> {
+  const { db } = deps;
+  const notAllowed = () =>
+    new AppError('FORBIDDEN', 'You can edit your profile once your account is approved.');
+  if (!canEditProfile(viewer)) throw notAllowed();
+  assertHours(viewer.role, input.weeklyHours);
+  const answers = await resolveAnswers(db, input);
+
+  await db.transaction().execute(async (trx) => {
+    const current = await lockEditableProfile(trx, viewer.id);
+    if (!current || !canEditProfile({ id: viewer.id, ...current })) throw notAllowed();
+    assertHours(current.role, input.weeklyHours);
+
+    const columns = toProfileColumns(input, answers);
+    if (!changesProfile(current, columns, answers)) return;
+    await updateProfile(trx, viewer.id, columns);
+    await replaceAnswers(trx, viewer.id, answers);
+    await logProfileEdit(trx, { id: viewer.id, name: columns.name });
+  });
+  return getMe(db, deps.avatarUrl, viewer);
+}
+
+/** Hours a week: ambassadors must give them, nobody else may. */
+function assertHours(role: UserRole, weeklyHours: string | null): void {
+  if (role === 'ambassador' && weeklyHours === null) {
+    throw validationError({ weeklyHours: 'Choose how many hours a week you can offer.' });
+  }
+  if (role !== 'ambassador' && weeklyHours !== null) {
+    throw validationError({ weeklyHours: 'Only ambassadors offer hours.' });
+  }
+}
+
+type StoredProfile = NonNullable<Awaited<ReturnType<typeof lockEditableProfile>>>;
+
+/** Whether saving these values would change her stored profile at all. */
+function changesProfile(
+  current: StoredProfile,
+  next: ProfileColumns,
+  answers: ResolvedAnswers,
+): boolean {
+  const stored: Record<keyof ProfileColumns, unknown> = {
+    name: current.name,
+    maidenName: current.maiden_name,
+    city: current.city,
+    state: current.state,
+    country: current.country_code,
+    schoolPassYear: current.school_pass_year,
+    schoolName: current.school_name,
+    collegePassYear: current.college_pass_year,
+    collegeName: current.college_name,
+    highestDegree: current.highest_degree,
+    profession: current.profession,
+    occupation: current.occupation,
+    linkedinUrl: current.linkedin_url,
+    journeyStageId: current.journey_stage_id,
+    journeyStageOther: current.journey_stage_other,
+    connectionOther: current.connection_other,
+    joinReasonOther: current.join_reason_other,
+    weeklyHoursId: current.weekly_hours_id,
+  };
+  const sameIds = (a: readonly number[] | null, b: readonly number[]) =>
+    JSON.stringify(a ?? []) === JSON.stringify([...b].sort((x, y) => x - y));
+  return (
+    (Object.keys(stored) as (keyof ProfileColumns)[]).some((key) => stored[key] !== next[key]) ||
+    !sameIds(current.connection_ids, answers.connectionIds) ||
+    !sameIds(current.join_reason_ids, answers.joinReasonIds)
+  );
 }
 
 /* ---------------------------------------------------------------- profile photo */

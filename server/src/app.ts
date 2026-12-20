@@ -53,7 +53,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     cors({
       origin: deps.corsOrigins,
-      methods: ['GET', 'POST', 'DELETE'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: ['Authorization', 'Content-Type'],
       maxAge: 600,
     }),

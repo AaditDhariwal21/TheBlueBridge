@@ -351,7 +351,7 @@ function DecisionHistory({ entries }: { entries: readonly AdminActionEntry[] }) 
             <span className="text-text-muted">· {DATE.format(new Date(entry.createdAt))}</span>
           </p>
           {entry.details && (
-            <p className="mt-1 text-text-muted">{describeDetails(entry.details)}</p>
+            <p className="mt-1 text-text-muted">{describeDetails(entry.action, entry.details)}</p>
           )}
           {entry.reason && (
             <p className="mt-1 border-l-2 border-border pl-3 wrap-break-word whitespace-pre-line text-text-muted">

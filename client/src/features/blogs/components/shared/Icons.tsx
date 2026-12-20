@@ -3,7 +3,13 @@ import type { ReactNode } from 'react';
 import { cn } from '../../../../lib/cn';
 
 /** Line icons in the site's style: 24px grid, 1.5 stroke, round joins. Always decorative. */
-function Icon({ className, children }: { className?: string | undefined; children: ReactNode }) {
+export function Icon({
+  className,
+  children,
+}: {
+  className?: string | undefined;
+  children: ReactNode;
+}) {
   return (
     <svg
       aria-hidden="true"

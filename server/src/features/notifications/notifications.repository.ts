@@ -73,7 +73,8 @@ export async function upsertNotifications(db: Db, rows: readonly NotificationRow
  * "N new (private) queries in <topic>" for every approved ambassador of its category except the
  * asker: one INSERT ... SELECT, however many ambassadors there are (user_categories_cat_idx),
  * all or nothing. These are exactly the people besides admins who may see the topic's private
- * queries (canViewQuery); the list re-checks when it is read.
+ * queries (canViewQuery); the list re-checks when it is read. `recordActor` false (an
+ * anonymous query): the rows don't name the asker.
  */
 export async function upsertForAmbassadors(
   db: Db,
@@ -82,6 +83,7 @@ export async function upsertForAmbassadors(
     categoryId: string;
     topicId: string;
     actorId: string;
+    recordActor: boolean;
   },
 ): Promise<void> {
   await db
@@ -94,7 +96,7 @@ export async function upsertForAmbassadors(
         .select([
           'uc.user_id',
           sql<NotificationType>`${values.type}::text`.as('type'),
-          sql<string>`${values.actorId}::uuid`.as('actor_id'),
+          sql<string | null>`${values.recordActor ? values.actorId : null}::uuid`.as('actor_id'),
           sql<string>`${values.topicId}::uuid`.as('topic_id'),
         ])
         .where('uc.cat_id', '=', values.categoryId)

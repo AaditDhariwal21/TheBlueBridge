@@ -19,8 +19,14 @@ import type { QueryVisibility, UserRole, UserStatus } from '../db/schema.ts';
  *   write of a query goes through canViewQuery first, and lists apply the same rule through
  *   privateQueryAudience.
  * - The author of a query, of any role, may reply under their own query.
+ * - A public query may be asked anonymously (never a private one). Who asked it, and who wrote
+ *   the asker's own replies under it, is shown to nobody else (seesAnonymousAuthors), admins
+ *   included; the asker sees that it is hers.
  * - A rejected applicant may reapply (back to pending).
  * - Any approved account changes its own profile photo, and nobody else's.
+ * - Any approved account edits its own profile (not its email, phone or role), without
+ *   approval; nobody edits anyone else's.
+ * - Only admins add categories and rename or recolour them. Nobody deletes one.
  * - An approved ambassador may ask to change her categories (1 to 3); only an admin decides,
  *   while the request waits. Members cannot ask to become ambassadors this way.
  * - Everyone reads only their own notifications; approved admins also see the admin queues
@@ -58,6 +64,23 @@ export function canComment(actor: Actor | null): boolean {
 /** Ask a query, public or private, in any topic. */
 export function canAskQuery(actor: Actor | null): boolean {
   return isApproved(actor);
+}
+
+/** Ask anonymously: only a public query (queries_anonymous_public_check). */
+export function canAskAnonymously(visibility: QueryVisibility): boolean {
+  return visibility === 'public';
+}
+
+/**
+ * The roles that may see who asked an anonymous query (and who wrote the asker's replies
+ * under it). Nobody, for now, admins included. Adding a role here is the one deliberate change
+ * that reveals them to it: every read of a query or reply asks seesAnonymousAuthors.
+ */
+const SEES_ANONYMOUS_AUTHORS: readonly UserRole[] = [];
+
+/** Whether the actor sees who is behind anonymous queries and their asker's replies. */
+export function seesAnonymousAuthors(actor: Actor | null): boolean {
+  return isApproved(actor) && SEES_ANONYMOUS_AUTHORS.includes(actor.role);
 }
 
 /** What decides who may see and act on a query. */
@@ -171,6 +194,20 @@ export function canPromoteToAmbassador(actor: Actor | null, target: RoleChangeTa
 /** Demote an approved ambassador to member: another approved admin only. */
 export function canDemoteToMember(actor: Actor | null, target: RoleChangeTarget): boolean {
   return canChangeRole(actor, target) && target.role === 'ambassador';
+}
+
+/**
+ * Edit one's own profile (everything from the application except email, phone and role):
+ * any approved account, with no approval. Pending and rejected applicants change their
+ * answers only by (re)applying.
+ */
+export function canEditProfile(actor: Actor | null): boolean {
+  return isApproved(actor);
+}
+
+/** Add a category, or rename or recolour one: approved admins. Categories are never deleted. */
+export function canManageCategories(actor: Actor | null): boolean {
+  return canUseAdminPanel(actor);
 }
 
 /** Upload, replace or remove one's own profile photo: any approved account. */

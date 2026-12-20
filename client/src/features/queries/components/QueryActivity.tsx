@@ -7,7 +7,7 @@ import { commentDomId } from '../../blogs/lib/paths';
 import { QUERIES_PATH, queryPath } from '../lib/paths';
 import type { QueryActivityItem } from '../model/types';
 import { useMemberQueryActivity, useMyQueryActivity } from '../state/hooks';
-import { StatusBadge, VisibilityBadge } from './QueryBadges';
+import { AnonymousBadge, StatusBadge, VisibilityBadge } from './QueryBadges';
 
 /** "My queries" on the account page: what the viewer asked and replied, private ones marked. */
 export function MyQueries() {
@@ -64,6 +64,7 @@ function ActivityItem({ item }: { item: QueryActivityItem }) {
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs text-text-muted">
         <CategoryChip category={item.category} />
         <VisibilityBadge visibility={item.visibility} quiet />
+        {item.anonymous && <AnonymousBadge />}
         {item.kind === 'query' && <StatusBadge status={item.status} />}
         <RelativeTime iso={item.createdAt} />
       </p>

@@ -1,6 +1,9 @@
 import type { ColumnType, Generated, GeneratedAlways, Kysely } from 'kysely';
 
+import type { CategoryColor } from '../../../shared/categories.ts';
 import type { RichDoc } from '../lib/richText.ts';
+
+export type { CategoryColor };
 
 /**
  * Kysely's view of the database. Hand-maintained: the SQL migrations in
@@ -14,8 +17,6 @@ export type UserStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 export type QueryVisibility = 'public' | 'private';
 /** Kept by the database (0018): answered while a live reply by someone else exists. */
 export type QueryStatus = 'unanswered' | 'answered';
-/** A named palette entry; the client maps it to a design token. */
-export type CategoryColor = 'pink' | 'green' | 'blue' | 'orange' | 'black';
 
 export const USER_ROLES = ['member', 'ambassador', 'admin'] as const satisfies UserRole[];
 export const USER_STATUSES = [
@@ -42,7 +43,11 @@ export type AdminAction =
   | 'category_request_approved'
   | 'category_request_rejected'
   | 'query_topic_created'
-  | 'query_topic_deleted';
+  | 'query_topic_deleted'
+  | 'category_created'
+  | 'category_renamed'
+  | 'category_recoloured'
+  | 'profile_edited';
 export const ADMIN_ACTIONS = [
   'member_approved',
   'ambassador_approved',
@@ -54,8 +59,12 @@ export const ADMIN_ACTIONS = [
   'category_request_rejected',
   'query_topic_created',
   'query_topic_deleted',
+  'category_created',
+  'category_renamed',
+  'category_recoloured',
+  'profile_edited',
 ] as const satisfies AdminAction[];
-export type AdminTargetType = 'user' | 'query_topic';
+export type AdminTargetType = 'user' | 'query_topic' | 'category';
 
 /**
  * What a role change altered, kept with its log entry (admin_action_logs.details, 0014): the
@@ -80,8 +89,17 @@ export interface CategoryChangeDetails {
   to: { id: string; name: string }[];
 }
 
-/** What `admin_action_logs.details` holds: a role change, a category request, or nothing. */
-export type AdminActionDetails = RoleChangeDetails | CategoryChangeDetails;
+/**
+ * A category's colour when it was created, or what a rename or recolour changed (0019): the
+ * name or colour before and after.
+ */
+export type CategoryEditDetails = { color: CategoryColor } | { from: string; to: string };
+
+/**
+ * What `admin_action_logs.details` holds: a role change, a category request, a category
+ * created, renamed or recoloured, or nothing.
+ */
+export type AdminActionDetails = RoleChangeDetails | CategoryChangeDetails | CategoryEditDetails;
 
 export type CategoryRequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 
@@ -227,12 +245,19 @@ export interface QueryTopicsTable {
   deleted_by: string | null;
 }
 
-/** A query (0018). Visibility, topic and author never change (queries_*_immutable). */
+/**
+ * A query (0018). Visibility, anonymity, topic and author never change (queries_*_immutable).
+ */
 export interface QueriesTable {
   query_id: Generated<string>;
   topic_id: ColumnType<string, string, never>;
   user_id: ColumnType<string, string, never>;
   visibility: ColumnType<QueryVisibility, QueryVisibility, never>;
+  /**
+   * Asked anonymously (0020): public queries only (queries_anonymous_public_check). Who asked,
+   * and who wrote the asker's follow-ups, is never sent to anyone else (queries.repository.ts).
+   */
+  is_anonymous: ColumnType<boolean, boolean | undefined, never>;
   /** Written only by the database's triggers. */
   status: ColumnType<QueryStatus, never, never>;
   body: string;
@@ -319,8 +344,12 @@ export interface PurgeRunsTable {
 /** Append-only (0007): every column is insert-only, so an update does not type-check. */
 type InsertOnly<T> = ColumnType<T, T, never>;
 
+/**
+ * The activity log: admins' actions, and members' own profile edits (0021). Append-only.
+ */
 export interface AdminActionLogsTable {
   log_id: ColumnType<string, string | undefined, never>;
+  /** Who acted: an admin, or for profile_edited the person who edited (also the target). */
   admin_id: InsertOnly<string>;
   action: InsertOnly<AdminAction>;
   target_type: InsertOnly<AdminTargetType>;
@@ -329,7 +358,7 @@ export interface AdminActionLogsTable {
   /** The target's name or title when the action happened. */
   target_label: InsertOnly<string>;
   reason: InsertOnly<string | null>;
-  /** Role changes (0014) and category requests (0016); jsonb, written as a JSON string. */
+  /** Role changes (0014), category requests (0016) and categories (0019); jsonb, written as a JSON string. */
   details: ColumnType<AdminActionDetails | null, string | null | undefined, never>;
   created_at: ColumnType<Date, Date | undefined, never>;
 }

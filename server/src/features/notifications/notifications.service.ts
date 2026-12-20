@@ -42,6 +42,8 @@ export type NotificationEvent =
   | {
       kind: 'query_asked';
       actorId: string;
+      /** Asked anonymously: who asked is not recorded on the notifications. */
+      anonymous: boolean;
       topicId: string;
       categoryId: string;
       visibility: QueryVisibility;
@@ -50,6 +52,8 @@ export type NotificationEvent =
   | {
       kind: 'query_replied';
       actorId: string;
+      /** The asker replying under her anonymous query: not recorded on the notifications. */
+      anonymous: boolean;
       query: QueryAccess & { id: string };
       /** The reply replied to; null for a direct answer. */
       parent: { id: string; authorId: string } | null;
@@ -102,6 +106,7 @@ async function deliverInApp(db: Db, event: NotificationEvent): Promise<void> {
         categoryId: event.categoryId,
         topicId: event.topicId,
         actorId: event.actorId,
+        recordActor: !event.anonymous,
       });
       return;
     case 'query_replied':
@@ -146,14 +151,15 @@ async function deliverInApp(db: Db, event: NotificationEvent): Promise<void> {
 
 /**
  * One notification per person, the most specific first, never for the person who acted:
- * `add` drops the actor and anyone already listed.
+ * `add` drops the actor and anyone already listed. `recordActor` false: the rows don't name
+ * who acted (an anonymous asker); the API never sends the actor anyway.
  */
-function recipientList(actorId: string) {
+function recipientList(actorId: string, recordActor = true) {
   const rows: NotificationRow[] = [];
   const add = (row: Omit<NotificationRow, 'actorId'>) => {
     if (row.recipientId === actorId) return;
     if (rows.some((existing) => existing.recipientId === row.recipientId)) return;
-    rows.push({ ...row, actorId });
+    rows.push({ ...row, actorId: recordActor ? actorId : null });
   };
   return { rows, add };
 }
@@ -188,7 +194,7 @@ export function queryReplyRecipients(
   event: Extract<NotificationEvent, { kind: 'query_replied' }>,
 ): NotificationRow[] {
   const { query, parent } = event;
-  const { rows, add } = recipientList(event.actorId);
+  const { rows, add } = recipientList(event.actorId, !event.anonymous);
   add({ recipientId: query.authorId, type: 'query_reply', queryId: query.id });
   if (parent) add({ recipientId: parent.authorId, type: 'answer_reply', replyId: parent.id });
   return rows;

@@ -123,8 +123,10 @@ export async function softDeleteTopic(db: Db, topicId: string, deletedBy: string
 export interface QueryAccessRow {
   query_id: string;
   topic_id: string;
+  /** Who asked: for permission checks only, never sent (see QueryReader). */
   user_id: string;
   visibility: QueryVisibility;
+  is_anonymous: boolean;
   cat_id: string;
 }
 
@@ -132,11 +134,40 @@ export function selectQueryAccess(db: Db, queryId: string): Promise<QueryAccessR
   return db
     .selectFrom('queries as q')
     .innerJoin('query_topics as t', 't.topic_id', 'q.topic_id')
-    .select(['q.query_id', 'q.topic_id', 'q.user_id', 'q.visibility', 't.cat_id'])
+    .select(['q.query_id', 'q.topic_id', 'q.user_id', 'q.visibility', 'q.is_anonymous', 't.cat_id'])
     .where('q.query_id', '=', queryId)
     .where('q.deleted_at', 'is', null)
     .where('t.deleted_at', 'is', null)
     .executeTakeFirst();
+}
+
+/**
+ * Who is reading, which decides the identity a row may carry. Every read of a query or reply
+ * that returns its author takes one, so who is behind an anonymous query is decided here, in
+ * SQL, and never leaves the database for anyone else (see askerHidden).
+ */
+export interface QueryReader {
+  viewerId: string;
+  /** policies/permissions.ts seesAnonymousAuthors: nobody today. */
+  seesAnonymousAuthors: boolean;
+}
+
+/**
+ * True where a row's author must not be shown to this reader: the asker of an anonymous query,
+ * on the query itself and on her own replies under it (`authorId`: the reply's author; omitted
+ * for the query). The asker is hidden from herself too; she is told the query is hers (`mine`)
+ * instead. Uses the `q` (queries) alias.
+ */
+function askerHidden(reader: QueryReader, authorId?: RawBuilder<unknown>): RawBuilder<boolean> {
+  if (reader.seesAnonymousAuthors) return sql<boolean>`false`;
+  return authorId === undefined
+    ? sql<boolean>`q.is_anonymous`
+    : sql<boolean>`(q.is_anonymous and ${authorId} = q.user_id)`;
+}
+
+/** An author column, or null where the author is hidden. */
+function unlessHidden<T>(hidden: RawBuilder<boolean>, column: string) {
+  return sql<T | null>`case when ${hidden} then null else ${sql.ref(column)} end`;
 }
 
 export interface QueryRow {
@@ -151,16 +182,21 @@ export interface QueryRow {
   cat_id: string;
   cat_name: string;
   color: CategoryColor;
-  author_id: string;
-  author_name: string;
-  author_occupation: string;
+  /** Asked anonymously: the author columns are null (unless the reader sees anonymous authors). */
+  is_anonymous: boolean;
+  /** Asked by the reader. */
+  mine: boolean;
+  author_id: string | null;
+  author_name: string | null;
+  author_occupation: string | null;
   author_avatar_key: string | null;
-  author_role: UserRole;
+  author_role: UserRole | null;
   reply_count: number;
 }
 
-/** Live queries in live topics, with what a card shows. */
-function liveQueries(db: Db) {
+/** Live queries in live topics, with what a card shows, as `reader` may see them. */
+function liveQueries(db: Db, reader: QueryReader) {
+  const hidden = askerHidden(reader);
   return db
     .selectFrom('queries as q')
     .innerJoin('query_topics as t', 't.topic_id', 'q.topic_id')
@@ -180,11 +216,13 @@ function liveQueries(db: Db) {
       'c.cat_id',
       'c.cat_name',
       'c.color',
-      'author.user_id as author_id',
-      'author.name as author_name',
-      'author.occupation as author_occupation',
-      'author.avatar_key as author_avatar_key',
-      'author.role as author_role',
+      'q.is_anonymous',
+      sql<boolean>`q.user_id = ${reader.viewerId}::uuid`.as('mine'),
+      unlessHidden<string>(hidden, 'author.user_id').as('author_id'),
+      unlessHidden<string>(hidden, 'author.name').as('author_name'),
+      unlessHidden<string>(hidden, 'author.occupation').as('author_occupation'),
+      unlessHidden<string>(hidden, 'author.avatar_key').as('author_avatar_key'),
+      unlessHidden<UserRole>(hidden, 'author.role').as('author_role'),
       // query_replies_thread_idx (query_id, …).
       eb
         .selectFrom('query_replies as r')
@@ -200,8 +238,9 @@ export async function selectQuery(
   db: Db,
   queryId: string,
   audience: PrivateQueryAudience,
+  reader: QueryReader,
 ): Promise<QueryRow | undefined> {
-  const row = await liveQueries(db)
+  const row = await liveQueries(db, reader)
     .where('q.query_id', '=', queryId)
     .where(visibleQuery(audience))
     .executeTakeFirst();
@@ -216,6 +255,7 @@ export async function selectQuery(
  */
 export async function selectQueries(
   db: Db,
+  reader: QueryReader,
   filter: {
     visibility: QueryVisibility;
     audience: PrivateQueryAudience;
@@ -225,7 +265,7 @@ export async function selectQueries(
     cursor?: Cursor | undefined;
   },
 ): Promise<QueryRow[]> {
-  let query = liveQueries(db)
+  let query = liveQueries(db, reader)
     .where('q.visibility', '=', filter.visibility)
     .where(visibleQuery(filter.audience));
   if (filter.topicId !== undefined) query = query.where('q.topic_id', '=', filter.topicId);
@@ -243,7 +283,13 @@ export async function selectQueries(
 
 export async function insertQuery(
   db: Db,
-  values: { topicId: string; userId: string; visibility: QueryVisibility; body: string },
+  values: {
+    topicId: string;
+    userId: string;
+    visibility: QueryVisibility;
+    anonymous: boolean;
+    body: string;
+  },
 ): Promise<string> {
   const { query_id } = await db
     .insertInto('queries')
@@ -251,6 +297,7 @@ export async function insertQuery(
       topic_id: values.topicId,
       user_id: values.userId,
       visibility: values.visibility,
+      is_anonymous: values.anonymous,
       body: values.body,
     })
     .returning('query_id')
@@ -280,6 +327,10 @@ export interface ReplyRow {
   body: string | null;
   removed: boolean;
   created_at: Date;
+  /** Written by the query's asker (false for a removed reply). */
+  by_asker: boolean;
+  /** By the asker of an anonymous query: the author columns are null. */
+  anonymous: boolean;
   author_id: string | null;
   author_name: string | null;
   author_occupation: string | null;
@@ -287,13 +338,32 @@ export interface ReplyRow {
   author_role: UserRole | null;
 }
 
+/** The author columns of a reply `r`, under its query `q`, as `reader` may see them. */
+function replyAuthorColumns(reader: QueryReader) {
+  const hidden = askerHidden(reader, sql.ref('r.user_id'));
+  return sql`
+    coalesce(r.user_id = q.user_id, false) as by_asker,
+    coalesce(${hidden}, false) as anonymous,
+    case when ${hidden} then null else author.user_id end as author_id,
+    case when ${hidden} then null else author.name end as author_name,
+    case when ${hidden} then null else author.occupation end as author_occupation,
+    case when ${hidden} then null else author.avatar_key end as author_avatar_key,
+    case when ${hidden} then null else author.role end as author_role
+  `;
+}
+
 /**
  * A query's replies in posting order (query_replies_thread_idx): the live ones, plus each
  * removed reply that still has a live reply beneath it, as a placeholder whose text and author
- * are blanked here, in SQL (as comments, comments.repository.ts selectThread). At most
+ * are blanked here, in SQL (as comments, comments.repository.ts selectThread). The asker's own
+ * replies under an anonymous query come without their author (replyAuthorColumns). At most
  * THREAD_LIMIT entries.
  */
-export async function selectReplies(db: Db, queryId: string): Promise<ReplyRow[]> {
+export async function selectReplies(
+  db: Db,
+  queryId: string,
+  reader: QueryReader,
+): Promise<ReplyRow[]> {
   const { rows } = await sql<ReplyRow>`
     with recursive holders as (
       select p.reply_id, p.parent_reply_id
@@ -315,40 +385,32 @@ export async function selectReplies(db: Db, queryId: string): Promise<ReplyRow[]
       from public.query_replies r
       where r.reply_id in (select reply_id from holders)
     )
-    select t.reply_id, t.parent_reply_id, t.body, t.removed, t.created_at,
-           author.user_id as author_id,
-           author.name as author_name,
-           author.occupation as author_occupation,
-           author.avatar_key as author_avatar_key,
-           author.role as author_role
-    from thread t
-    left join public.users author on author.user_id = t.user_id
-    order by t.created_at, t.reply_id
+    select r.reply_id, r.parent_reply_id, r.body, r.removed, r.created_at,
+           ${replyAuthorColumns(reader)}
+    from thread r
+    join public.queries q on q.query_id = ${queryId}
+    left join public.users author on author.user_id = r.user_id
+    order by r.created_at, r.reply_id
     limit ${THREAD_LIMIT}
   `.execute(db);
   return rows;
 }
 
 /** One live reply, shaped like a thread entry (e.g. the one just posted). */
-export function selectReply(db: Db, replyId: string): Promise<ReplyRow | undefined> {
-  return db
-    .selectFrom('query_replies as r')
-    .innerJoin('users as author', 'author.user_id', 'r.user_id')
-    .select([
-      'r.reply_id',
-      'r.parent_reply_id',
-      'r.body',
-      sql<boolean>`false`.as('removed'),
-      'r.created_at',
-      'author.user_id as author_id',
-      'author.name as author_name',
-      'author.occupation as author_occupation',
-      'author.avatar_key as author_avatar_key',
-      'author.role as author_role',
-    ])
-    .where('r.reply_id', '=', replyId)
-    .where('r.deleted_at', 'is', null)
-    .executeTakeFirst();
+export async function selectReply(
+  db: Db,
+  replyId: string,
+  reader: QueryReader,
+): Promise<ReplyRow | undefined> {
+  const { rows } = await sql<ReplyRow>`
+    select r.reply_id, r.parent_reply_id, r.body, false as removed, r.created_at,
+           ${replyAuthorColumns(reader)}
+    from public.query_replies r
+    join public.queries q on q.query_id = r.query_id
+    join public.users author on author.user_id = r.user_id
+    where r.reply_id = ${replyId} and r.deleted_at is null
+  `.execute(db);
+  return rows[0];
 }
 
 /** A live reply of this query, being replied to. */
@@ -409,6 +471,8 @@ export interface ActivityRow {
   kind: 'query' | 'reply';
   id: string;
   query_id: string;
+  /** An anonymous query, or the asker's own reply under one. */
+  anonymous: boolean;
   body: string;
   created_at: Date;
   created_at_key: string;
@@ -423,30 +487,39 @@ export interface ActivityRow {
  * One person's live queries and replies, newest first, each with its query's visibility,
  * status and topic: only where the query is live, in a live topic, and visible to `audience`
  * (queries_author_idx and query_replies_author_idx, merged). Fetches limit + 1.
+ *
+ * `withAnonymous`: whether her anonymous queries, and her own replies under them, are listed.
+ * Only on her own account; never on a profile anyone opens, where they would name her.
  */
 export async function selectActivity(
   db: Db,
   authorId: string,
   audience: PrivateQueryAudience,
   page: { limit: number; cursor?: Cursor | undefined },
+  withAnonymous: boolean,
 ): Promise<ActivityRow[]> {
   const before = (createdAt: string, id: string) =>
     page.cursor === undefined ? sql<boolean>`true` : keysetBefore(createdAt, id, page.cursor);
+  const anonymousQuery = sql<boolean>`q.is_anonymous`;
+  const anonymousReply = sql<boolean>`(q.is_anonymous and r.user_id = q.user_id)`;
+  const listed = (anonymous: RawBuilder<boolean>) =>
+    withAnonymous ? sql<boolean>`true` : sql<boolean>`not ${anonymous}`;
   const { rows } = await sql<ActivityRow>`
     select * from (
-      (select 'query' as kind, q.query_id as id, q.query_id, q.body, q.created_at,
-              q.created_at::text as created_at_key, q.visibility, q.status,
+      (select 'query' as kind, q.query_id as id, q.query_id, ${anonymousQuery} as anonymous,
+              q.body, q.created_at, q.created_at::text as created_at_key, q.visibility, q.status,
               c.cat_id, c.cat_name, c.color
        from public.queries q
        join public.query_topics t on t.topic_id = q.topic_id and t.deleted_at is null
        join public.categories c on c.cat_id = t.cat_id
        where q.user_id = ${authorId} and q.deleted_at is null
          and ${visibleQuery(audience)}
+         and ${listed(anonymousQuery)}
          and ${before('q.created_at', 'q.query_id')}
        order by q.created_at desc, q.query_id desc
        limit ${page.limit + 1})
       union all
-      (select 'reply', r.reply_id, q.query_id, r.body, r.created_at,
+      (select 'reply', r.reply_id, q.query_id, ${anonymousReply}, r.body, r.created_at,
               r.created_at::text, q.visibility, q.status,
               c.cat_id, c.cat_name, c.color
        from public.query_replies r
@@ -455,6 +528,7 @@ export async function selectActivity(
        join public.categories c on c.cat_id = t.cat_id
        where r.user_id = ${authorId} and r.deleted_at is null
          and ${visibleQuery(audience)}
+         and ${listed(anonymousReply)}
          and ${before('r.created_at', 'r.reply_id')}
        order by r.created_at desc, r.reply_id desc
        limit ${page.limit + 1})

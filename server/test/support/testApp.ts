@@ -21,6 +21,8 @@ export interface TestApp {
   base: string;
   get<T = ErrorBody>(path: string, token?: string): Promise<TestResponse<T>>;
   post<T = ErrorBody>(path: string, body: unknown, token?: string): Promise<TestResponse<T>>;
+  put<T = ErrorBody>(path: string, body: unknown, token?: string): Promise<TestResponse<T>>;
+  patch<T = ErrorBody>(path: string, body: unknown, token?: string): Promise<TestResponse<T>>;
   /** DELETE, with an optional JSON body; the response body is null for 204 No Content. */
   del<T = ErrorBody | null>(path: string, token?: string, body?: unknown): Promise<TestResponse<T>>;
   /** POST multipart/form-data (e.g. a photo upload), as a browser's FormData sends it. */
@@ -91,6 +93,10 @@ export async function startTestApp(deps: {
       (await request('GET', path, undefined, token)) as TestResponse<T>,
     post: async <T>(path: string, body: unknown, token?: string) =>
       (await request('POST', path, body, token)) as TestResponse<T>,
+    put: async <T>(path: string, body: unknown, token?: string) =>
+      (await request('PUT', path, body, token)) as TestResponse<T>,
+    patch: async <T>(path: string, body: unknown, token?: string) =>
+      (await request('PATCH', path, body, token)) as TestResponse<T>,
     del: async <T>(path: string, token?: string, body?: unknown) =>
       (await request('DELETE', path, body, token)) as TestResponse<T>,
     postForm: async <T>(path: string, form: FormData, token?: string) =>

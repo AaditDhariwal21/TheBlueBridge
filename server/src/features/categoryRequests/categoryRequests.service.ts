@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { CategoryRequestStatus, Db, UserRole } from '../../db/schema.ts';
 import type { AvatarUrl } from '../../lib/avatarStorage.ts';
 import { encodeCursor, paginate, type Cursor } from '../../lib/cursor.ts';
-import { AppError, validationError } from '../../lib/errors.ts';
+import { AppError, hasConstraint, validationError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
 import {
   canRequestCategoryChange,
@@ -311,13 +311,4 @@ function toAdminRequestDto(row: Row, avatarUrl: AvatarUrl): AdminCategoryRequest
 
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((id) => b.includes(id));
-}
-
-function hasConstraint(error: unknown, constraint: string): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'constraint' in error &&
-    error.constraint === constraint
-  );
 }

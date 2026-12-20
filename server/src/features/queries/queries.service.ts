@@ -2,12 +2,13 @@ import { z } from 'zod';
 
 import type { Logger } from 'pino';
 
-import type { Db, QueryStatus, QueryVisibility, UserRole } from '../../db/schema.ts';
+import type { Db } from '../../db/schema.ts';
 import type { AvatarUrl } from '../../lib/avatarStorage.ts';
 import { encodeCursor, paginate, type Cursor } from '../../lib/cursor.ts';
-import { AppError, validationError } from '../../lib/errors.ts';
+import { AppError, hasConstraint, validationError } from '../../lib/errors.ts';
 import type { Viewer } from '../../middleware/authenticate.ts';
 import {
+  canAskAnonymously,
   canAskQuery,
   canModerateQuery,
   canRemoveQueryTopic,
@@ -15,11 +16,12 @@ import {
   canStartQueryTopic,
   canViewQuery,
   privateQueryAudience,
+  seesAnonymousAuthors,
+  type Actor,
   type QueryAccess,
   type ScopedActor,
 } from '../../policies/permissions.ts';
 import { logAdminAction } from '../adminLog/adminLog.service.ts';
-import { toAuthor, type AuthorDto } from '../blogs/blogs.service.ts';
 import { allCategoriesExist, type Category } from '../categories/categories.service.ts';
 import { notify } from '../notifications/notifications.service.ts';
 import { getScopedActor } from '../users/users.service.ts';
@@ -40,9 +42,16 @@ import {
   softDeleteReply,
   softDeleteTopic,
   type QueryAccessRow,
-  type QueryRow,
-  type ReplyRow,
+  type QueryReader,
 } from './queries.repository.ts';
+import {
+  toActivityDto,
+  toQueryDto,
+  toReplyDto,
+  type QueryActivityDto,
+  type QueryDto,
+  type QueryReplyDto,
+} from './queries.dto.ts';
 import type {
   AskQueryInput,
   ListQueriesInput,
@@ -70,50 +79,6 @@ export interface QueryTopicDto {
   /** The private queries in it the viewer may see. */
   privateCount: number;
   createdAt: string;
-}
-
-/** Who wrote a query or reply, with their role, so answers show who answered. */
-export interface QueryAuthorDto extends AuthorDto {
-  role: UserRole;
-}
-
-export interface QueryDto {
-  id: string;
-  topic: { id: string; title: string; category: Category };
-  visibility: QueryVisibility;
-  status: QueryStatus;
-  body: string;
-  author: QueryAuthorDto;
-  createdAt: string;
-  /** Live answers and replies under it. */
-  replyCount: number;
-}
-
-/**
- * An answer, or a reply in its thread. A removed reply appears only while it has live replies,
- * as a placeholder that keeps them attached: no body and no author.
- */
-export interface QueryReplyDto {
-  id: string;
-  queryId: string;
-  /** Null for a direct answer to the query. */
-  parentId: string | null;
-  author: QueryAuthorDto | null;
-  body: string | null;
-  removed: boolean;
-  createdAt: string;
-}
-
-/** An item of someone's Queries activity: a query they asked, or a reply they posted. */
-export interface QueryActivityDto {
-  kind: 'query' | 'reply';
-  id: string;
-  queryId: string;
-  body: string;
-  createdAt: string;
-  visibility: QueryVisibility;
-  status: QueryStatus;
-  category: Category;
 }
 
 const uuid = z.uuid();
@@ -214,7 +179,10 @@ export async function listQueries(
     throw new AppError('NOT_FOUND', 'This topic doesn’t exist or was removed.');
   }
   const actor = await getScopedActor(db, viewer);
-  const rows = await selectQueries(db, { ...input, audience: privateQueryAudience(actor) });
+  const rows = await selectQueries(db, readerOf(actor), {
+    ...input,
+    audience: privateQueryAudience(actor),
+  });
   const { items, nextCursor } = paginate(rows, input.limit, (row) =>
     encodeCursor({ createdAt: row.created_at_key, id: row.query_id }),
   );
@@ -229,9 +197,10 @@ export async function getQuery(
   queryId: string,
 ): Promise<{ query: QueryDto; replies: QueryReplyDto[] }> {
   const { actor, row } = await authorize(db, viewer, queryId);
-  const query = await selectQuery(db, row.query_id, privateQueryAudience(actor));
+  const reader = readerOf(actor);
+  const query = await selectQuery(db, row.query_id, privateQueryAudience(actor), reader);
   if (!query) throw queryNotFound();
-  const replies = await selectReplies(db, row.query_id);
+  const replies = await selectReplies(db, row.query_id, reader);
   return {
     query: toQueryDto(query, avatarUrl),
     replies: replies.map((reply) => toReplyDto(reply, row.query_id, avatarUrl)),
@@ -241,9 +210,11 @@ export async function getQuery(
 /**
  * Someone's Queries activity, newest first.
  * - `account` (GET /me/queries): the viewer's own, everything they can see now, their private
- *   queries (and their answers to private queries they may still see) included.
- * - `profile` (GET /members/:id/queries): public queries and replies only, whoever is looking
- *   and whoever's profile it is (their own and admins included).
+ *   queries (and their answers to private queries they may still see) and their anonymous
+ *   queries (with their own replies under them) included, marked as such.
+ * - `profile` (GET /members/:id/queries): public queries and replies only, and never an
+ *   anonymous query or the asker's replies under it (listing them on her profile would name
+ *   her), whoever is looking and whoever's profile it is (their own and admins included).
  */
 export async function listActivity(
   db: Db,
@@ -259,23 +230,11 @@ export async function listActivity(
   } else {
     audience = privateQueryAudience(await getScopedActor(db, viewer));
   }
-  const rows = await selectActivity(db, authorId, audience, page);
+  const rows = await selectActivity(db, authorId, audience, page, of.scope === 'account');
   const { items, nextCursor } = paginate(rows, page.limit, (row) =>
     encodeCursor({ createdAt: row.created_at_key, id: row.id }),
   );
-  return {
-    items: items.map((row) => ({
-      kind: row.kind,
-      id: row.id,
-      queryId: row.query_id,
-      body: row.body,
-      createdAt: row.created_at.toISOString(),
-      visibility: row.visibility,
-      status: row.status,
-      category: { id: row.cat_id, name: row.cat_name, color: row.color },
-    })),
-    nextCursor,
-  };
+  return { items: items.map(toActivityDto), nextCursor };
 }
 
 /* ------------------------------------------------------------------ writing */
@@ -283,7 +242,8 @@ export async function listActivity(
 /**
  * Asks a query, then tells the approved ambassadors of its topic's category (one statement,
  * however many there are) once it is saved. Private queries are announced with their own
- * wording; no notification ever carries the query's text.
+ * wording; no notification ever carries the query's text, nor, for an anonymous query, who
+ * asked it. Only a public query can be anonymous (the schema and the database check it too).
  */
 export async function askQuery(
   deps: { db: Db; avatarUrl: AvatarUrl; log: Logger },
@@ -292,6 +252,9 @@ export async function askQuery(
 ): Promise<QueryDto> {
   const { db } = deps;
   if (!canAskQuery(viewer)) throw new AppError('FORBIDDEN', 'You can’t ask queries yet.');
+  if (input.anonymous && !canAskAnonymously(input.visibility)) {
+    throw validationError({ anonymous: 'Only a public query can be anonymous.' });
+  }
   const topic = await selectLiveTopic(db, input.topicId);
   if (!topic) throw validationError({ topicId: 'Choose a topic from the list.' });
 
@@ -299,17 +262,19 @@ export async function askQuery(
     topicId: topic.topic_id,
     userId: viewer.id,
     visibility: input.visibility,
+    anonymous: input.anonymous,
     body: input.body,
   });
   await notify(deps, {
     kind: 'query_asked',
     actorId: viewer.id,
+    anonymous: input.anonymous,
     topicId: topic.topic_id,
     categoryId: topic.cat_id,
     visibility: input.visibility,
   });
-  const audience = privateQueryAudience(await getScopedActor(db, viewer));
-  const row = await selectQuery(db, id, audience);
+  const actor = await getScopedActor(db, viewer);
+  const row = await selectQuery(db, id, privateQueryAudience(actor), readerOf(actor));
   if (!row) throw new Error('Inserted query not found');
   return toQueryDto(row, deps.avatarUrl);
 }
@@ -347,10 +312,12 @@ export async function replyToQuery(
   await notify(deps, {
     kind: 'query_replied',
     actorId: viewer.id,
+    // The asker writing under her anonymous query stays anonymous there too.
+    anonymous: row.is_anonymous && viewer.id === row.user_id,
     query: { id: row.query_id, ...access },
     parent,
   });
-  const reply = await selectReply(db, id);
+  const reply = await selectReply(db, id, readerOf(actor));
   if (!reply) throw new Error('Inserted reply not found');
   return toReplyDto(reply, row.query_id, deps.avatarUrl);
 }
@@ -401,6 +368,11 @@ async function authorize(
   return { actor, row, access };
 }
 
+/** Who is reading, for the identity rows may carry (queries.repository.ts askerHidden). */
+function readerOf(actor: Actor): QueryReader {
+  return { viewerId: actor.id, seesAnonymousAuthors: seesAnonymousAuthors(actor) };
+}
+
 function assertModerator(actor: ScopedActor, access: QueryAccess): void {
   if (!canModerateQuery(actor, access)) {
     throw new AppError(
@@ -421,54 +393,4 @@ function toTopicDto(row: Awaited<ReturnType<typeof selectTopics>>[number]): Quer
     privateCount: row.private_count,
     createdAt: row.created_at.toISOString(),
   };
-}
-
-function toQueryDto(row: QueryRow, avatarUrl: AvatarUrl): QueryDto {
-  return {
-    id: row.query_id,
-    topic: {
-      id: row.topic_id,
-      title: row.topic_title,
-      category: { id: row.cat_id, name: row.cat_name, color: row.color },
-    },
-    visibility: row.visibility,
-    status: row.status,
-    body: row.body,
-    author: { ...toAuthor(row, avatarUrl), role: row.author_role },
-    createdAt: row.created_at.toISOString(),
-    replyCount: row.reply_count,
-  };
-}
-
-function toReplyDto(row: ReplyRow, queryId: string, avatarUrl: AvatarUrl): QueryReplyDto {
-  const { author_id, author_name, author_occupation, author_avatar_key, author_role } = row;
-  const author =
-    row.removed ||
-    author_id === null ||
-    author_name === null ||
-    author_occupation === null ||
-    author_role === null
-      ? null
-      : {
-          ...toAuthor({ author_id, author_name, author_occupation, author_avatar_key }, avatarUrl),
-          role: author_role,
-        };
-  return {
-    id: row.reply_id,
-    queryId,
-    parentId: row.parent_reply_id,
-    author,
-    body: row.removed ? null : row.body,
-    removed: row.removed,
-    createdAt: row.created_at.toISOString(),
-  };
-}
-
-function hasConstraint(error: unknown, constraint: string): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'constraint' in error &&
-    error.constraint === constraint
-  );
 }

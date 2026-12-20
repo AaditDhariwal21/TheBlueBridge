@@ -45,3 +45,13 @@ export function validationError(fields: FieldErrors): AppError {
 export function invalidReferralCodeError(): AppError {
   return new AppError('INVALID_REFERRAL_CODE', 'This referral code is not valid.');
 }
+
+/** True when a database error came from this named constraint (or trigger-raised rule). */
+export function hasConstraint(error: unknown, constraint: string): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'constraint' in error &&
+    error.constraint === constraint
+  );
+}

@@ -21,7 +21,7 @@ export function RemoveQuery({ query, onRemoved }: RemoveQueryProps) {
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
 
-  if (!canModerateQuery(actor, accessOf(query))) return null;
+  if (!canModerateQuery(actor, accessOf(query, actor?.id ?? null))) return null;
 
   return (
     <>

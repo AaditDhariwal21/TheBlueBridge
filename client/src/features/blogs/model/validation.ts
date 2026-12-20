@@ -1,3 +1,4 @@
+import { CATEGORY_COLORS } from '../../../../../shared/categories';
 import { BLOG_LIMITS } from '../../../../../shared/limits';
 import type { RichDoc } from './richText';
 import type { NewBlogInput } from './types';
@@ -20,7 +21,8 @@ export const COMMENT_MAX = BLOG_LIMITS.commentMax;
 export const FEED_SEARCH_RULES = {
   queryMin: 2,
   queryMax: 100,
-  maxCategories: 10,
+  /** Every category can be chosen at once: there is one per palette colour at most. */
+  maxCategories: CATEGORY_COLORS.length,
   debounceMs: 300,
 } as const;
 

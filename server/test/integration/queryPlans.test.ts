@@ -63,6 +63,8 @@ describe('query plans', { skip: skipWithoutDatabase }, () => {
   }
 
   const cursor = { createdAt: '2026-01-01 00:00:00+00', id: crypto.randomUUID() };
+  /** A reader who sees no anonymous author (everyone today). */
+  const reader = { viewerId: crypto.randomUUID(), seesAnonymousAuthors: false };
 
   it('directory: an ordered range scan of users_directory_idx, no sort, filtered or not', async () => {
     const page = { limit: 20, cursor: { k: 1, n: 'meera', id: crypto.randomUUID() } };
@@ -259,14 +261,14 @@ describe('query plans', { skip: skipWithoutDatabase }, () => {
         ],
       ] as const;
       for (const [filter, index] of cases) {
-        const plan = await planOf(() => selectQueries(db, { ...filter, ...page }));
+        const plan = await planOf(() => selectQueries(db, reader, { ...filter, ...page }));
         assert.match(plan, new RegExp(`Index (Only )?Scan using ${index}`), JSON.stringify(filter));
         // Each query's live replies are counted from the thread index, not a scan.
         assert.match(plan, /query_replies_thread_idx/);
       }
       // An ambassador's inbox: her categories' private queries and her own.
       const inbox = await planOf(() =>
-        selectQueries(db, {
+        selectQueries(db, reader, {
           visibility: 'private',
           audience: {
             kind: 'scoped',
@@ -281,14 +283,14 @@ describe('query plans', { skip: skipWithoutDatabase }, () => {
     });
 
     it('a query’s thread: query_replies_thread_idx', async () => {
-      const plan = await planOf(() => selectReplies(db, crypto.randomUUID()));
+      const plan = await planOf(() => selectReplies(db, crypto.randomUUID(), reader));
       assert.match(plan, /query_replies_thread_idx/);
       assert.doesNotMatch(plan, /Seq Scan on query_replies/);
     });
 
     it('someone’s Queries activity: her queries and replies by their author indexes', async () => {
       const plan = await planOf(() =>
-        selectActivity(db, crypto.randomUUID(), { kind: 'all' }, { limit: 10, cursor }),
+        selectActivity(db, crypto.randomUUID(), { kind: 'all' }, { limit: 10, cursor }, false),
       );
       assert.match(plan, /queries_author_idx/);
       assert.match(plan, /query_replies_author_idx/);

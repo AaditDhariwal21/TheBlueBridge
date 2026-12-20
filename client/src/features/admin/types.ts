@@ -1,4 +1,6 @@
+import type { CategoryColor } from '../../lib/categoryColor';
 import type { Role, Status } from '../auth/types';
+import type { Category } from '../categories/types';
 import type { MemberProfile, MemberSummary } from '../members/types';
 import type { ReferralsDto } from '../referrals/types';
 
@@ -52,20 +54,27 @@ export type AdminAction =
   | 'category_request_approved'
   | 'category_request_rejected'
   | 'query_topic_created'
-  | 'query_topic_deleted';
+  | 'query_topic_deleted'
+  | 'category_created'
+  | 'category_renamed'
+  | 'category_recoloured'
+  | 'profile_edited';
 
 export interface AdminActionEntry {
   id: string;
   action: AdminAction;
+  /** Who acted: an admin, or for `profile_edited` the member who edited her own profile. */
   admin: { id: string; name: string };
-  target: { type: 'user' | 'query_topic'; id: string; label: string };
+  target: { type: 'user' | 'query_topic' | 'category'; id: string; label: string };
   /** The note or reason the admin gave, if any. */
   reason: string | null;
   /**
    * Role changes: the roles, the categories given or removed, and the hours. Category
-   * requests: her categories before and the set asked for. Else null.
+   * requests: her categories before and the set asked for. Categories: the colour it was
+   * created with, or the name or colour before and after. Else null.
    */
-  details: RoleChangeDetails | CategoryChangeDetails | null;
+  details:
+    RoleChangeDetails | CategoryChangeDetails | CategoryCreatedDetails | CategoryEditDetails | null;
   createdAt: string;
 }
 
@@ -82,6 +91,36 @@ export interface CategoryChangeDetails {
   requestId: string;
   from: { id: string; name: string }[];
   to: { id: string; name: string }[];
+}
+
+/** category_created: the colour it was given. */
+export interface CategoryCreatedDetails {
+  color: CategoryColor;
+}
+
+/** category_renamed (names) or category_recoloured (palette colours): before and after. */
+export interface CategoryEditDetails {
+  from: string;
+  to: string;
+}
+
+/** One colour of the palette, and the category using it (each colour is used at most once). */
+export interface PaletteEntry {
+  color: CategoryColor;
+  categoryId: string | null;
+}
+
+/** GET /api/admin/categories: every category and the whole palette. */
+export interface AdminCategories {
+  categories: Category[];
+  palette: PaletteEntry[];
+}
+
+/** POST /api/admin/categories; PATCH takes any of name and color, with the reason. */
+export interface CategoryInput {
+  name: string;
+  color: CategoryColor;
+  reason: string | null;
 }
 
 /** POST /api/admin/members/:id/promote */

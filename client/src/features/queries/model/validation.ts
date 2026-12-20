@@ -11,6 +11,8 @@ export const QUERY_RULES = QUERY_LIMITS;
 export interface QueryDraft {
   /** Null until the asker chooses: nothing is preselected. */
   visibility: QueryVisibility | null;
+  /** Only counts for a public query; a private one is never anonymous. */
+  anonymous: boolean;
   body: string;
 }
 
@@ -29,7 +31,10 @@ export function validateQueryDraft(draft: QueryDraft): {
 
   const { visibility } = draft;
   return {
-    values: Object.keys(errors).length === 0 && visibility !== null ? { visibility, body } : null,
+    values:
+      Object.keys(errors).length === 0 && visibility !== null
+        ? { visibility, anonymous: draft.anonymous && visibility === 'public', body }
+        : null,
     errors,
   };
 }

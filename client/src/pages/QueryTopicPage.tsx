@@ -112,6 +112,13 @@ function Topic({ topic }: { topic: QueryTopic }) {
           {keepDashTogether(topicTitle(topic))}
         </h1>
         <p className="mt-1 text-text-muted">{topic.description}</p>
+        {!topic.hasAmbassadors && (
+          <p className="mt-4 border-l-2 border-accent-soft pl-3 text-sm text-text-muted">
+            <span className="font-medium text-text">No ambassadors yet.</span> {topic.category.name}{' '}
+            has no ambassadors right now. You can still ask: admins see every query, and an
+            ambassador can answer once one joins.
+          </p>
+        )}
       </header>
       <div className="mt-6">
         <AskQueryButton topic={topic} />

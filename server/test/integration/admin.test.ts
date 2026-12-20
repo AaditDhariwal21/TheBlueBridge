@@ -6,7 +6,8 @@ import type {
   AdminMemberDto,
   AdminMemberSummaryDto,
 } from '../../src/features/members/members.service.ts';
-import type { QueryDto, QueryTopicDto } from '../../src/features/queries/queries.service.ts';
+import type { QueryDto } from '../../src/features/queries/queries.dto.ts';
+import type { QueryTopicDto } from '../../src/features/queries/queries.service.ts';
 import type { ReferralsDto } from '../../src/features/referrals/referrals.service.ts';
 import { createTestDatabase, skipWithoutDatabase, type TestDatabase } from '../support/database.ts';
 import {

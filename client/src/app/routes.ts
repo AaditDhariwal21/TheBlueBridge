@@ -160,6 +160,16 @@ export const ROUTES = {
       noindex: true,
     },
   },
+  editProfile: {
+    path: '/account/profile',
+    ...lazyPage(() => import('../pages/EditProfilePage'), 'EditProfilePage'),
+    requiresAuth: true,
+    meta: {
+      title: 'Edit your profile — The Blue Bridge',
+      description: 'Update your Blue Bridge profile.',
+      noindex: true,
+    },
+  },
   reapply: {
     path: '/account/reapply',
     ...lazyPage(() => import('../pages/ReapplyPage'), 'ReapplyPage'),

@@ -15,7 +15,7 @@ import {
   parsePassYear,
 } from '../../../../shared/profile';
 import type { AppliedRole, Me } from '../auth/types';
-import type { ApplicationInput } from './types';
+import type { ApplicationInput, ProfileInput } from './types';
 
 /**
  * The application form's working copy: every answer as typed, so Back and Continue keep it.
@@ -178,8 +178,15 @@ const yearRangeMessage = () => {
   return `Enter a year between ${min} and ${max}`;
 };
 
-/** The problems on one step, by field. Empty when the step is complete. */
-export function validateStep(step: StepId, draft: ApplicationDraft): DraftErrors {
+/**
+ * The problems on one step, by field. Empty when the step is complete. `withPhone: false`:
+ * the profile editor, where the mobile number can't be changed.
+ */
+export function validateStep(
+  step: StepId,
+  draft: ApplicationDraft,
+  { withPhone = true }: { withPhone?: boolean } = {},
+): DraftErrors {
   const errors: DraftErrors = {};
   const other = 'Tell us a little more.';
   switch (step) {
@@ -197,7 +204,9 @@ export function validateStep(step: StepId, draft: ApplicationDraft): DraftErrors
     case 'about':
       text(errors, 'name', draft.name, L.nameMax, 'Enter your full name.');
       text(errors, 'maidenName', draft.maidenName, L.maidenNameMax, null);
-      if (!draft.phoneNational.trim()) errors.phoneNational = 'Enter your mobile number.';
+      if (!withPhone) {
+        // Not on the form.
+      } else if (!draft.phoneNational.trim()) errors.phoneNational = 'Enter your mobile number.';
       else if (toE164(draft.phoneNational, draft.phoneCountry) === null)
         errors.phoneNational = 'Enter a valid mobile number for the country code you chose.';
       text(errors, 'city', draft.city, L.cityMax, 'Enter your city.');
@@ -270,18 +279,38 @@ export function toDraftField(apiField: string): DraftField | null {
   return apiField in EMPTY_DRAFT ? (apiField as DraftField) : null;
 }
 
+/** The profile steps of the application: what an approved account edits on her profile. */
+export const PROFILE_STEPS = [
+  'about',
+  'jodhpur',
+  'education',
+  'journey',
+] as const satisfies readonly StepId[];
+
+/**
+ * The profile editor's problems, by field: the application's rules for every profile answer
+ * (not the mobile number, role or categories), plus the hours a week for ambassadors.
+ */
+export function validateProfile(draft: ApplicationDraft, ambassador: boolean): DraftErrors {
+  const errors: DraftErrors = {};
+  for (const step of PROFILE_STEPS)
+    Object.assign(errors, validateStep(step, draft, { withPhone: false }));
+  if (ambassador && !draft.weeklyHours) {
+    errors.weeklyHours = 'Choose how many hours a week you can offer.';
+  }
+  return errors;
+}
+
 const optional = (value: string) => collapse(value) || null;
 
-/** The answers as the API takes them. Call only once every step validates. */
-export function toApplicationInput(draft: ApplicationDraft): ApplicationInput {
-  const ambassador = draft.appliedRole === 'ambassador';
+/** The profile answers as the API takes them (PUT /me/profile). Call once they validate. */
+export function toProfileInput(draft: ApplicationDraft, ambassador: boolean): ProfileInput {
   const otherChosen = (chosen: boolean, value: string) => (chosen ? optional(value) : null);
   const college = parseCollegePassYear(draft.collegePassYear);
   const degree = collapse(draft.highestDegree);
   return {
     name: collapse(draft.name),
     maidenName: optional(draft.maidenName),
-    phoneNumber: toE164(draft.phoneNational, draft.phoneCountry) ?? draft.phoneNational,
     city: collapse(draft.city),
     state: collapse(draft.state),
     country: draft.country,
@@ -303,8 +332,17 @@ export function toApplicationInput(draft: ApplicationDraft): ApplicationInput {
     journeyStageOther: otherChosen(draft.journeyStage === OTHER_OPTION, draft.journeyStageOther),
     joinReasons: draft.joinReasons,
     joinReasonOther: otherChosen(draft.joinReasons.includes(OTHER_OPTION), draft.joinReasonOther),
+    weeklyHours: ambassador ? draft.weeklyHours : null,
+  };
+}
+
+/** The answers as the API takes them. Call only once every step validates. */
+export function toApplicationInput(draft: ApplicationDraft): ApplicationInput {
+  const ambassador = draft.appliedRole === 'ambassador';
+  return {
+    ...toProfileInput(draft, ambassador),
+    phoneNumber: toE164(draft.phoneNational, draft.phoneCountry) ?? draft.phoneNational,
     appliedRole: ambassador ? 'ambassador' : 'member',
     categoryIds: ambassador ? draft.categoryIds : [],
-    weeklyHours: ambassador ? draft.weeklyHours : null,
   };
 }

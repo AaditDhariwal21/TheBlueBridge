@@ -1,15 +1,17 @@
 import { useRef, type ReactNode } from 'react';
+import { Link } from 'react-router';
 
 import { useHashTarget } from '../../../lib/useHashTarget';
 import { ApplicationAnswers } from '../../application/components/ApplicationAnswers';
 import { ROLE_LABELS } from '../../auth/labels';
-import { ACCOUNT_SECTIONS } from '../../auth/paths';
-import { canChangeAvatar } from '../../auth/permissions';
+import { ACCOUNT_SECTIONS, AUTH_PATHS } from '../../auth/paths';
+import { canChangeAvatar, canEditProfile } from '../../auth/permissions';
 import type { Me } from '../../auth/types';
 import { TeamMessage } from '../../auth/components/TeamMessage';
 import { DetailList } from '../../members/components/ProfileDetails';
 import { ReferralCodeCard } from '../../referrals/components/ReferralCodeCard';
 import { Avatar } from '../../../components/ui/Avatar';
+import { buttonClasses } from '../../../components/ui/buttonClasses';
 import { AvatarEditor } from './AvatarEditor';
 
 /**
@@ -65,6 +67,14 @@ export function ProfileCard({ me, actions }: { me: Me; actions: ReactNode }) {
         ]}
       />
       <ApplicationAnswers details={me} />
+      {canEditProfile(me) && (
+        <Link
+          to={AUTH_PATHS.editProfile}
+          className={buttonClasses({ variant: 'subtle', size: 'sm', className: 'self-start' })}
+        >
+          Edit profile
+        </Link>
+      )}
 
       {actions}
     </section>

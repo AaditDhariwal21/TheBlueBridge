@@ -47,20 +47,16 @@ interface QueryThreadProps {
 /** A query's answers and replies, with the composer for whoever may reply. */
 export function QueryThread({ query, thread }: QueryThreadProps) {
   const actor = useBlogActor();
-  const access = accessOf(query);
-  const askerId = query.author.id;
-  const tagOf = useCallback(
-    (comment: Comment): CommentTag | null => {
-      if (comment.author?.id === askerId) return ASKER_TAG;
-      return comment.authorRole === 'ambassador' || comment.authorRole === 'admin'
-        ? { kind: 'role', role: comment.authorRole }
-        : null;
-    },
-    [askerId],
-  );
+  const access = accessOf(query, actor?.id ?? null);
+  const tagOf = useCallback((comment: Comment): CommentTag | null => {
+    if (comment.byAsker) return ASKER_TAG;
+    return comment.authorRole === 'ambassador' || comment.authorRole === 'admin'
+      ? { kind: 'role', role: comment.authorRole }
+      : null;
+  }, []);
   const copy = useMemo(
-    () => threadCopy(actor?.id === askerId, query.topic.title),
-    [actor?.id, askerId, query.topic.title],
+    () => threadCopy(query.mine, query.topic.title),
+    [query.mine, query.topic.title],
   );
   const canReply = canReplyToQuery(actor, access);
 

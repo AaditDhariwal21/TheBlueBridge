@@ -62,6 +62,7 @@ const toComment = (dto: CommentDto): Comment => ({
   parentId: dto.parentId,
   author: dto.author && toUser(dto.author),
   authorRole: null,
+  byAsker: false,
   body: dto.body,
   removed: dto.removed,
   createdAt: dto.createdAt,

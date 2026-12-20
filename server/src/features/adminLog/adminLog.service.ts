@@ -22,17 +22,22 @@ const TARGET_TYPE: Record<AdminAction, AdminTargetType> = {
   category_request_rejected: 'user',
   query_topic_created: 'query_topic',
   query_topic_deleted: 'query_topic',
+  category_created: 'category',
+  category_renamed: 'category',
+  category_recoloured: 'category',
+  profile_edited: 'user',
 };
 
 export interface AdminActionEntry {
   adminId: string;
-  action: AdminAction;
+  /** Every admin action; profile_edited has its own writer, logProfileEdit. */
+  action: Exclude<AdminAction, 'profile_edited'>;
   targetId: string;
   /** The target's name or title right now: the entry keeps it even if the target changes. */
   targetLabel: string;
   reason: string | null;
   /**
-   * Role changes and category requests only: what changed, or was asked
+   * Role changes, category requests and categories only: what changed, or was asked
    * (admin_action_logs_details_check).
    */
   details?: AdminActionDetails;
@@ -55,16 +60,38 @@ export async function logAdminAction(trx: Db, entry: AdminActionEntry): Promise<
   });
 }
 
+/**
+ * Records that someone edited their own profile: "<name> edited their profile", nothing about
+ * what changed (admin_action_logs_profile_self_check). The person is both actor and target.
+ * Call it with the transaction that saves the profile.
+ */
+export async function logProfileEdit(trx: Db, user: { id: string; name: string }): Promise<void> {
+  if (!trx.isTransaction) {
+    throw new Error('logProfileEdit must run inside the transaction that saves the profile');
+  }
+  await insertAdminAction(trx, {
+    adminId: user.id,
+    action: 'profile_edited',
+    targetType: TARGET_TYPE.profile_edited,
+    targetId: user.id,
+    targetLabel: user.name,
+    reason: null,
+    details: null,
+  });
+}
+
 export interface AdminActionDto {
   id: string;
   action: AdminAction;
+  /** Who acted: an admin, or for profile_edited the person who edited their profile. */
   admin: { id: string; name: string };
   target: { type: AdminTargetType; id: string; label: string };
   /** The admin's note or reason, when they gave one. */
   reason: string | null;
   /**
    * Role changes: the roles, the categories given or removed, and the hours. Category
-   * requests: her categories before and the set asked for. Else null.
+   * requests: her categories before and the set asked for. Categories: the colour of a new
+   * one, or the name or colour before and after. Else null.
    */
   details: AdminActionDetails | null;
   createdAt: string;

@@ -93,19 +93,29 @@ same mechanism makes a future dark mode a single extra scope (`[data-theme="dark
 | Success                  | `--color-success`       | `#1e6b4a` **[new]** | `#9fe0bf` **[new]**             |
 | Warning                  | `--color-warning`       | `#8a5300` **[new]** | `#ffd58a` **[new]**             |
 
-**Category colours [new].** Each category has a `color` in the database (`public.category_color`:
-`pink`, `green`, `blue`, `orange`, `black`). The client maps it to tokens in
+**Category colours [new].** Each category has its own `color` in the database, one of a palette
+of ten defined once in `shared/categories.ts` (`CATEGORY_COLORS`; the database checks the same
+list and that no two categories share one). Admins choose it in the admin panel. The client
+maps it to tokens in
 `lib/categoryColor.ts`: the dot beside the category's name (`components/ui/CategoryDot.tsx`), and
 in the Blogs area a light tint (`--color-category-*-tint`: chips). Text on a tint is always
 `--color-text`. Same in every tone. Blogs carry no imagery (no photos, no stand-in art).
 
-| Category         | `color`  | Token                     | Value               |
-| ---------------- | -------- | ------------------------- | ------------------- |
-| Health           | `pink`   | `--color-category-pink`   | `pink-400 #e393c2`  |
-| Finance          | `green`  | `--color-category-green`  | `#4fb37e` **[new]** |
-| Tech             | `blue`   | `--color-category-blue`   | `blue-400 #7fa9ef`  |
-| Entrepreneurship | `orange` | `--color-category-orange` | `#ee9a4d` **[new]** |
-| Legal            | `black`  | `--color-category-black`  | `#141414` **[new]** |
+| `color`  | Token                     | Value               | Tint (chip background) |
+| -------- | ------------------------- | ------------------- | ---------------------- |
+| `pink`   | `--color-category-pink`   | `pink-400 #e393c2`  | 20% on white           |
+| `green`  | `--color-category-green`  | `#4fb37e`           | as before              |
+| `blue`   | `--color-category-blue`   | `blue-400 #7fa9ef`  | 22% on white           |
+| `orange` | `--color-category-orange` | `#ee9a4d`           | as before              |
+| `black`  | `--color-category-black`  | `#141414`           | 9% on white            |
+| `purple` | `--color-category-purple` | `#9b6fd6` **[new]** | 20% on white           |
+| `teal`   | `--color-category-teal`   | `#2fb3b3` **[new]** | 20% on white           |
+| `yellow` | `--color-category-yellow` | `#e8c547` **[new]** | 26% on white           |
+| `red`    | `--color-category-red`    | `#d9534f` **[new]** | 17% on white           |
+| `brown`  | `--color-category-brown`  | `#8d6748` **[new]** | 17% on white           |
+
+The first five are the colours the original categories use. Which category has which colour is
+data, not code: never hard-code a category's name or colour.
 
 On a filled (navy) chip the dot gets a paper ring so black stays visible.
 

@@ -4,15 +4,16 @@ import type { Role } from '../auth/types';
 import { getAccessToken } from '../auth/session';
 import type { Comment } from '../blogs/model/types';
 import type { Category } from '../categories/types';
-import type {
-  NewQueryInput,
-  NewTopicInput,
-  Query,
-  QueryActivityItem,
-  QueryPerson,
-  QueryStatus,
-  QueryTopic,
-  QueryVisibility,
+import {
+  ANONYMOUS_AUTHOR,
+  type NewQueryInput,
+  type NewTopicInput,
+  type Query,
+  type QueryActivityItem,
+  type QueryPerson,
+  type QueryStatus,
+  type QueryTopic,
+  type QueryVisibility,
 } from './model/types';
 
 /*
@@ -36,7 +37,10 @@ interface QueryDto {
   visibility: QueryVisibility;
   status: QueryStatus;
   body: string;
-  author: PersonDto;
+  /** Null when asked anonymously. */
+  author: PersonDto | null;
+  anonymous: boolean;
+  mine: boolean;
   createdAt: string;
   replyCount: number;
 }
@@ -45,8 +49,13 @@ interface ReplyDto {
   id: string;
   queryId: string;
   parentId: string | null;
-  /** Null for a removed reply (a placeholder that holds its replies). */
+  /**
+   * Null for a removed reply (a placeholder that holds its replies), and for the asker's
+   * replies under an anonymous query (`anonymous`).
+   */
   author: PersonDto | null;
+  byAsker: boolean;
+  anonymous: boolean;
   body: string | null;
   removed: boolean;
   createdAt: string;
@@ -60,14 +69,21 @@ const toPerson = (dto: PersonDto): QueryPerson => ({
   role: dto.role,
 });
 
-const toQuery = (dto: QueryDto): Query => ({ ...dto, author: toPerson(dto.author) });
+const toQuery = (dto: QueryDto): Query => ({
+  ...dto,
+  author: dto.author && toPerson(dto.author),
+});
 
-/** A reply as an entry of the shared thread view (features/blogs/components/comments). */
+/**
+ * A reply as an entry of the shared thread view (features/blogs/components/comments). The
+ * asker's replies under an anonymous query are shown as ANONYMOUS_AUTHOR.
+ */
 const toThreadEntry = (dto: ReplyDto): Comment => ({
   id: dto.id,
   parentId: dto.parentId,
-  author: dto.author && toPerson(dto.author),
+  author: dto.anonymous ? ANONYMOUS_AUTHOR : dto.author && toPerson(dto.author),
   authorRole: dto.author?.role ?? null,
+  byAsker: dto.byAsker,
   body: dto.body,
   removed: dto.removed,
   createdAt: dto.createdAt,

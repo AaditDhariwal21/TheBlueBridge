@@ -7,8 +7,8 @@ import type {
   QueryActivityDto,
   QueryDto,
   QueryReplyDto,
-  QueryTopicDto,
-} from '../../src/features/queries/queries.service.ts';
+} from '../../src/features/queries/queries.dto.ts';
+import type { QueryTopicDto } from '../../src/features/queries/queries.service.ts';
 import { createTestDatabase, skipWithoutDatabase, type TestDatabase } from '../support/database.ts';
 import {
   categoryId,
@@ -487,6 +487,8 @@ describe('queries', { skip: skipWithoutDatabase }, () => {
       queryId,
       parentId: null,
       author: null,
+      byAsker: false,
+      anonymous: false,
       body: null,
       removed: true,
       createdAt: first.replies[0]?.createdAt,

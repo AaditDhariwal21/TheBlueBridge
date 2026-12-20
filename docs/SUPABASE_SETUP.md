@@ -231,10 +231,11 @@ From the repo root, with `server/.env.local` filled in:
 
 ```sh
 npm run db:migrate -w server   # → Applied: 0001_core_schema.sql, … 0005_category_colors.sql
-npm run db:seed -w server      # → Categories inserted or updated: 5
+npm run db:seed -w server      # → Categories inserted: 5
 ```
 
-Both are safe to run again ("Already up to date."; the seed just re-applies the colours).
+Both are safe to run again ("Already up to date."; the seed only inserts categories that are
+missing and never changes ones an admin has renamed or recoloured).
 Migration 0011 also enables the **pg_cron** extension and schedules the daily purge of
 soft-deleted content (see [DATABASE.md](DATABASE.md#soft-delete-and-the-30-day-purge-0011)); in
 Supabase this needs no dashboard step. Afterwards **Database → Extensions** lists `pg_cron` as
@@ -245,10 +246,12 @@ are plain SQL in `server/src/db/migrations/`, applied in order, each in a transa
 recorded in `public.schema_migrations`. In the dashboard, **Table Editor** now shows the
 tables, each marked as RLS-enabled.
 
-The categories and their dot colours are Health (pink), Finance (green), Tech (blue),
-Entrepreneurship (orange) and Legal (black), defined in `server/src/db/seed.ts`. To change
-them, edit that file and run the seed again; the site reads the list from the API. A
-category can't be deleted while a blog or ambassador uses it.
+The seed starts the site with five categories (`server/src/db/seed.ts`). After that, admins
+add, rename and recolour categories in the admin panel (**Configuration → Categories**); the
+site reads the list from the API. Categories are never deleted from the app. Each has its own
+colour from the 10-colour palette in `shared/categories.ts` (`CATEGORY_COLORS`); to offer more
+colours, a developer extends that list, the `categories_color_check` constraint (a new
+migration), and the tokens in `client/src/styles/tokens.css` and `lib/categoryColor.ts`.
 
 ---
 

@@ -6,6 +6,11 @@ import { requireAdmin } from '../../middleware/authenticate.ts';
 import { adminRateLimit } from '../../middleware/rateLimits.ts';
 import { listAdminActionsHandler } from '../adminLog/adminLog.handlers.ts';
 import {
+  createCategoryHandler,
+  listAdminCategoriesHandler,
+  updateCategoryHandler,
+} from '../categories/categories.handlers.ts';
+import {
   approveRequestHandler,
   listRequestsHandler,
   rejectRequestHandler,
@@ -49,6 +54,10 @@ export function adminRoutes(deps: {
   router.get('/category-requests', listRequestsHandler(deps));
   router.post('/category-requests/:requestId/approve', approveRequestHandler(deps));
   router.post('/category-requests/:requestId/reject', rejectRequestHandler(deps));
+
+  router.get('/categories', listAdminCategoriesHandler(deps));
+  router.post('/categories', createCategoryHandler(deps));
+  router.patch('/categories/:categoryId', updateCategoryHandler(deps));
 
   router.post('/query-topics', startTopicHandler(deps));
   router.delete('/query-topics/:topicId', removeTopicHandler(deps));

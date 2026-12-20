@@ -31,6 +31,13 @@ export function VisibilityBadge({
   );
 }
 
+/** On the asker's own anonymous query: hers, though no one else can tell. */
+export function AnonymousBadge({ className }: { className?: string }) {
+  return (
+    <span className={cn(BADGE, 'border-border-strong text-text', className)}>Yours, anonymous</span>
+  );
+}
+
 /** Answered (a tick, in the success colour) or Unanswered (muted outline). */
 export function StatusBadge({ status, className }: { status: QueryStatus; className?: string }) {
   return status === 'answered' ? (

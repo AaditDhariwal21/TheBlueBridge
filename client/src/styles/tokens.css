@@ -36,6 +36,12 @@
   --palette-orange-400: #ee9a4d;
   --palette-black: #141414;
   --palette-orange-700: #9a4a12;
+  /* The five newer category colours (admin-managed categories, shared/categories.ts). */
+  --palette-purple-400: #9b6fd6;
+  --palette-teal-400: #2fb3b3;
+  --palette-yellow-400: #e8c547;
+  --palette-red-400: #d9534f;
+  --palette-brown-400: #8d6748;
 
   /* Motion (no Tailwind namespace; consumed by CSS below and in index.css). */
   --duration-fast: 150ms;
@@ -89,6 +95,11 @@
   --color-category-blue: var(--palette-blue-400);
   --color-category-orange: var(--palette-orange-400);
   --color-category-black: var(--palette-black);
+  --color-category-purple: var(--palette-purple-400);
+  --color-category-teal: var(--palette-teal-400);
+  --color-category-yellow: var(--palette-yellow-400);
+  --color-category-red: var(--palette-red-400);
+  --color-category-brown: var(--palette-brown-400);
   /* Each category's light tint (chip backgrounds). Opaque, so it reads the same on paper and
      white. */
   --color-category-pink-tint: color-mix(in srgb, var(--palette-pink-400) 20%, var(--palette-white));
@@ -104,6 +115,23 @@
     var(--palette-white)
   );
   --color-category-black-tint: color-mix(in srgb, var(--palette-black) 9%, var(--palette-white));
+  --color-category-purple-tint: color-mix(
+    in srgb,
+    var(--palette-purple-400) 20%,
+    var(--palette-white)
+  );
+  --color-category-teal-tint: color-mix(in srgb, var(--palette-teal-400) 20%, var(--palette-white));
+  --color-category-yellow-tint: color-mix(
+    in srgb,
+    var(--palette-yellow-400) 26%,
+    var(--palette-white)
+  );
+  --color-category-red-tint: color-mix(in srgb, var(--palette-red-400) 17%, var(--palette-white));
+  --color-category-brown-tint: color-mix(
+    in srgb,
+    var(--palette-brown-400) 17%,
+    var(--palette-white)
+  );
   --color-transparent: transparent;
   --color-current: currentColor;
 

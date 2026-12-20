@@ -37,6 +37,8 @@ interface StepFieldsProps {
   errors: DraftErrors;
   update: UpdateDraft;
   options: QueryResult<ProfileOptions>;
+  /** The profile editor: no mobile number (it can't be changed there). */
+  withoutPhone?: boolean;
 }
 
 /** The questions of one step. */
@@ -147,7 +149,7 @@ function AccountStep({ draft, errors, update }: StepFieldsProps) {
   );
 }
 
-function AboutStep({ draft, errors, update }: StepFieldsProps) {
+function AboutStep({ draft, errors, update, withoutPhone = false }: StepFieldsProps) {
   const shared = { draft, errors, update };
   return (
     <>
@@ -159,17 +161,19 @@ function AboutStep({ draft, errors, update }: StepFieldsProps) {
         hint="If you were known by another surname in Jodhpur, it helps old friends find you."
         max={L.maidenNameMax}
       />
-      <PhoneField
-        country={draft.phoneCountry}
-        number={draft.phoneNational}
-        onCountryChange={(country) => {
-          update('phoneCountry', country);
-        }}
-        onNumberChange={(number) => {
-          update('phoneNational', number);
-        }}
-        error={errors.phoneNational}
-      />
+      {!withoutPhone && (
+        <PhoneField
+          country={draft.phoneCountry}
+          number={draft.phoneNational}
+          onCountryChange={(country) => {
+            update('phoneCountry', country);
+          }}
+          onNumberChange={(number) => {
+            update('phoneNational', number);
+          }}
+          error={errors.phoneNational}
+        />
+      )}
       <div className="grid gap-7 sm:grid-cols-2 sm:gap-4">
         <TextField
           {...shared}
@@ -420,23 +424,35 @@ function RoleStep({ draft, errors, update, options }: StepFieldsProps) {
               update('categoryIds', ids);
             }}
           />
-          <OptionsGate options={options}>
-            {(choices) => (
-              <ChoiceGroup
-                name="weeklyHours"
-                legend="How many hours a week can you offer?"
-                hint="A rough guide is fine; you can always do less in a busy week."
-                options={choices.weeklyHours}
-                value={draft.weeklyHours}
-                error={errors.weeklyHours}
-                onChange={(code) => {
-                  update('weeklyHours', code);
-                }}
-              />
-            )}
-          </OptionsGate>
+          <WeeklyHoursField draft={draft} errors={errors} update={update} options={options} />
         </>
       )}
     </>
+  );
+}
+
+/** Ambassadors: the hours a week they can offer (on the application and the profile editor). */
+export function WeeklyHoursField({
+  draft,
+  errors,
+  update,
+  options,
+}: Pick<StepFieldsProps, 'draft' | 'errors' | 'update' | 'options'>) {
+  return (
+    <OptionsGate options={options}>
+      {(choices) => (
+        <ChoiceGroup
+          name="weeklyHours"
+          legend="How many hours a week can you offer?"
+          hint="A rough guide is fine; you can always do less in a busy week."
+          options={choices.weeklyHours}
+          value={draft.weeklyHours}
+          error={errors.weeklyHours}
+          onChange={(code) => {
+            update('weeklyHours', code);
+          }}
+        />
+      )}
+    </OptionsGate>
   );
 }

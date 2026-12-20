@@ -45,7 +45,7 @@ const VISIBILITY_OPTIONS: readonly {
   },
 ];
 
-const EMPTY_DRAFT: QueryDraft = { visibility: null, body: '' };
+const EMPTY_DRAFT: QueryDraft = { visibility: null, anonymous: false, body: '' };
 
 /**
  * "Ask in Finance": who can see it (chosen explicitly: nothing is preselected, so a
@@ -61,6 +61,7 @@ export function AskQueryDialog({ open, topic, onClose, onAsked }: AskQueryDialog
   const visibilityName = useId();
   const visibilityErrorId = useId();
   const permanenceId = useId();
+  const anonymousHintId = useId();
   const countId = useId();
 
   const askQuery = useAskQuery();
@@ -175,6 +176,7 @@ export function AskQueryDialog({ open, topic, onClose, onAsked }: AskQueryDialog
                 role="status"
                 className="mt-3 border-l-2 border-accent-soft pl-3 text-sm text-text-muted"
               >
+                <span className="font-medium text-text">No ambassadors yet.</span>{' '}
                 {topic.category.name} has no ambassadors right now. You can still ask: admins see
                 every query, and an ambassador can answer once one joins.
               </p>
@@ -207,7 +209,12 @@ export function AskQueryDialog({ open, topic, onClose, onAsked }: AskQueryDialog
                     value={option.value}
                     checked={draft.visibility === option.value}
                     onChange={() => {
-                      update({ ...draft, visibility: option.value });
+                      // A private query is never anonymous: choosing it clears the option.
+                      update({
+                        ...draft,
+                        visibility: option.value,
+                        anonymous: option.value === 'public' && draft.anonymous,
+                      });
                     }}
                     className="sr-only"
                   />
@@ -228,6 +235,50 @@ export function AskQueryDialog({ open, topic, onClose, onAsked }: AskQueryDialog
               </p>
             )}
           </fieldset>
+
+          {draft.visibility === 'public' && (
+            <div>
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium text-text">
+                <input
+                  type="checkbox"
+                  name="anonymous"
+                  checked={draft.anonymous}
+                  onChange={(e) => {
+                    update({ ...draft, anonymous: e.target.checked });
+                  }}
+                  aria-describedby={anonymousHintId}
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'grid size-4 shrink-0 place-items-center border transition-colors',
+                    'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus',
+                    draft.anonymous
+                      ? 'border-primary bg-primary text-on-primary'
+                      : 'border-border-strong',
+                  )}
+                >
+                  {draft.anonymous && (
+                    <svg viewBox="0 0 16 16" className="size-3" fill="none">
+                      <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="2" />
+                    </svg>
+                  )}
+                </span>
+                Post anonymously
+              </label>
+              <p id={anonymousHintId} className="text-xs text-text-muted">
+                Your name, photo and occupation are hidden from other members, ambassadors and
+                admins in the app, on this query and on your replies under it. You can’t undo this
+                after posting, and you can’t delete the query yourself.
+              </p>
+              {errors.anonymous && (
+                <p role="alert" className="mt-1 text-sm text-danger">
+                  {errors.anonymous}
+                </p>
+              )}
+            </div>
+          )}
 
           <Field label="Your query" error={errors.body}>
             {(control) => (

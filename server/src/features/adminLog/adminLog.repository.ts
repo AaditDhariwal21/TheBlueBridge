@@ -95,10 +95,14 @@ export function selectAdminActions(
     .execute();
 }
 
-/** Entries about one target, newest first (admin_action_logs_target_idx). */
+/**
+ * Entries about one target, newest first (admin_action_logs_target_idx): the decisions and
+ * changes admins made. A person's own profile edits are left out (the log lists them).
+ */
 export function selectTargetActions(db: Db, targetId: string, limit: number) {
   return entries(db)
     .where('l.target_id', '=', targetId)
+    .where('l.action', '<>', 'profile_edited')
     .orderBy('l.created_at', 'desc')
     .orderBy('l.log_id', 'desc')
     .limit(limit)

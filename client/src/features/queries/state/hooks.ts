@@ -210,10 +210,8 @@ export interface QueryPageResult {
 const NO_REPLIES: Comment[] = [];
 
 /** Answered = a live reply by someone other than the asker (as the database decides it). */
-function statusOf(query: Query, replies: readonly Comment[]): QueryStatus {
-  return replies.some((r) => !r.removed && r.author !== null && r.author.id !== query.author.id)
-    ? 'answered'
-    : 'unanswered';
+function statusOf(replies: readonly Comment[]): QueryStatus {
+  return replies.some((r) => !r.removed && !r.byAsker) ? 'answered' : 'unanswered';
 }
 
 /** A query with its thread; `missing` when it doesn't exist or the viewer may not see it. */
@@ -232,7 +230,7 @@ export function useQueryPage(id: string): QueryPageResult {
       const query = {
         ...current.query,
         replyCount: Math.max(0, current.query.replyCount + delta),
-        status: statusOf(current.query, replies),
+        status: statusOf(replies),
       };
       setQueryData(key, { query, replies });
       updateLists(viewer.key, query);
@@ -258,7 +256,14 @@ export function useQueryPage(id: string): QueryPageResult {
         (replies) =>
           replies.map((r) =>
             r.id === replyId
-              ? { ...r, removed: true, body: null, author: null, authorRole: null }
+              ? {
+                  ...r,
+                  removed: true,
+                  body: null,
+                  author: null,
+                  authorRole: null,
+                  byAsker: false,
+                }
               : r,
           ),
         wasLive ? -1 : 0,

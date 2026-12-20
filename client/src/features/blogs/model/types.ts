@@ -19,6 +19,8 @@ export interface User {
   profession: string;
   /** Profile photo; null shows their initials. */
   avatarUrl: string | null;
+  /** Not a person but "Anonymous" (Queries: ANONYMOUS_AUTHOR): a generic avatar, no profile. */
+  anonymous?: true;
 }
 
 export interface Blog {
@@ -51,6 +53,8 @@ export interface Comment {
   author: User | null;
   /** The author's role, where the thread shows it (Queries); null on blogs. */
   authorRole: Role | null;
+  /** Queries: written by the person who asked (named or anonymous). Always false on blogs. */
+  byAsker: boolean;
   body: string | null;
   removed: boolean;
   createdAt: string;

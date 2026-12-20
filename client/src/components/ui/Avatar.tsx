@@ -27,6 +27,16 @@ const SIZES = {
 
 export type AvatarSize = keyof typeof SIZES;
 
+/** The generic face of someone who isn't named. */
+function PersonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="size-3/5">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0z" />
+    </svg>
+  );
+}
+
 /** Deterministic: the same person always gets the same colour. */
 function toneFor(id: string): string {
   return TONES[hashString(id) % TONES.length] ?? TONES[0];
@@ -38,6 +48,8 @@ export interface AvatarPerson {
   name: string;
   /** Profile photo (https, from the API). Null or missing: initials. */
   avatarUrl?: string | null | undefined;
+  /** Not a known person (an anonymous asker): a generic silhouette, never initials. */
+  anonymous?: boolean | undefined;
 }
 
 interface AvatarProps {
@@ -55,7 +67,7 @@ interface AvatarProps {
  */
 export function Avatar({ user, src, size = 'md', className }: AvatarProps) {
   const [failed, setFailed] = useState<string | null>(null);
-  const wanted = src ?? user.avatarUrl ?? null;
+  const wanted = user.anonymous ? null : (src ?? user.avatarUrl ?? null);
   const photo = wanted && wanted !== failed ? wanted : null;
   return (
     <span
@@ -63,7 +75,7 @@ export function Avatar({ user, src, size = 'md', className }: AvatarProps) {
       className={cn(
         'grid shrink-0 place-items-center overflow-hidden rounded-full font-medium select-none',
         SIZES[size],
-        toneFor(user.id),
+        user.anonymous ? 'bg-border text-text-muted' : toneFor(user.id),
         className,
       )}
     >
@@ -79,6 +91,8 @@ export function Avatar({ user, src, size = 'md', className }: AvatarProps) {
           }}
           className="size-full object-cover"
         />
+      ) : user.anonymous ? (
+        <PersonIcon />
       ) : (
         initialsOf(user.name)
       )}

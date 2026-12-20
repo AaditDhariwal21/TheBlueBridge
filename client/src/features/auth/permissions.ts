@@ -130,6 +130,11 @@ export function canChangeAvatar(actor: Pick<Actor, 'status'> | null): boolean {
   return actor?.status === 'approved';
 }
 
+/** Edit one's own profile (no review): approved accounts. Mirrors the server's canEditProfile. */
+export function canEditProfile(actor: Pick<Actor, 'status'> | null): boolean {
+  return actor?.status === 'approved';
+}
+
 /** Ask an admin to change one's categories: approved ambassadors only. */
 export function canRequestCategoryChange(actor: Pick<Actor, 'role' | 'status'> | null): boolean {
   return actor?.status === 'approved' && actor.role === 'ambassador';

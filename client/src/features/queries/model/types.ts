@@ -31,13 +31,30 @@ export interface QueryPerson extends User {
   role: Role;
 }
 
+/**
+ * How an anonymous asker is shown, on her query and her replies under it: the API sends no
+ * identity for them, to anyone (the asker learns a query is hers from `mine`).
+ */
+export const ANONYMOUS_AUTHOR = {
+  id: 'anonymous',
+  name: 'Anonymous',
+  profession: '',
+  avatarUrl: null,
+  anonymous: true,
+} as const satisfies User;
+
 export interface Query {
   id: string;
   topic: { id: string; title: string; category: Category };
   visibility: QueryVisibility;
   status: QueryStatus;
   body: string;
-  author: QueryPerson;
+  /** Who asked; null when asked anonymously (show ANONYMOUS_AUTHOR). */
+  author: QueryPerson | null;
+  /** Asked anonymously (public queries only); can't change. */
+  anonymous: boolean;
+  /** Asked by the viewer. */
+  mine: boolean;
   createdAt: string;
   /** Live answers and replies under it. */
   replyCount: number;
@@ -48,6 +65,8 @@ export interface QueryActivityItem {
   kind: 'query' | 'reply';
   id: string;
   queryId: string;
+  /** Her anonymous query, or her reply under one (only ever listed on her own account). */
+  anonymous: boolean;
   body: string;
   createdAt: string;
   visibility: QueryVisibility;
@@ -58,6 +77,8 @@ export interface QueryActivityItem {
 export interface NewQueryInput {
   topicId: string;
   visibility: QueryVisibility;
+  /** Public queries only. */
+  anonymous: boolean;
   body: string;
 }
 

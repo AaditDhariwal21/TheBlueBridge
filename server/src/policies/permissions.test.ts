@@ -3,10 +3,13 @@ import { describe, it } from 'node:test';
 
 import { USER_STATUSES, type UserRole, type UserStatus } from '../db/schema.ts';
 import {
+  canAskAnonymously,
   canAskQuery,
   canChangeAvatar,
   canComment,
   canDemoteToMember,
+  canEditProfile,
+  canManageCategories,
   canModerate,
   canModerateQuery,
   canPromoteToAmbassador,
@@ -23,6 +26,7 @@ import {
   isApproved,
   privateQueryAudience,
   seesAdminQueues,
+  seesAnonymousAuthors,
   type QueryAccess,
   type ScopedActor,
 } from './permissions.ts';
@@ -403,5 +407,45 @@ describe('canReapply', () => {
     }
     assert.equal(canReapply(actor('admin', { status: 'rejected' })), false);
     assert.equal(canReapply(null), false);
+  });
+});
+
+describe('anonymous queries', () => {
+  it('may be asked publicly only', () => {
+    assert.equal(canAskAnonymously('public'), true);
+    assert.equal(canAskAnonymously('private'), false);
+  });
+
+  it('never reveal who asked, to anyone, admins included', () => {
+    for (const role of ['member', 'ambassador', 'admin'] as const) {
+      for (const status of USER_STATUSES) {
+        assert.equal(seesAnonymousAuthors(actor(role, { status })), false, `${role} ${status}`);
+      }
+    }
+    assert.equal(seesAnonymousAuthors(null), false);
+  });
+});
+
+describe('canEditProfile', () => {
+  it('lets every approved account edit its own profile', () => {
+    for (const who of [member, ambassador, admin]) assert.equal(canEditProfile(who), true);
+  });
+
+  it('refuses visitors and accounts that are not approved (they reapply instead)', () => {
+    assert.equal(canEditProfile(null), false);
+    for (const status of NOT_APPROVED) {
+      assert.equal(canEditProfile(actor('member', { status })), false, status);
+      assert.equal(canEditProfile(actor('ambassador', { status })), false, status);
+    }
+  });
+});
+
+describe('canManageCategories', () => {
+  it('is for approved admins only', () => {
+    assert.equal(canManageCategories(admin), true);
+    for (const who of [member, ambassador, null]) assert.equal(canManageCategories(who), false);
+    for (const status of NOT_APPROVED) {
+      assert.equal(canManageCategories(actor('admin', { status })), false, status);
+    }
   });
 });

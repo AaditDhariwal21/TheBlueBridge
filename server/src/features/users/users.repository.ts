@@ -1,4 +1,4 @@
-import type { ExpressionBuilder } from 'kysely';
+import { sql, type ExpressionBuilder } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 
 import type { Database, Db, UserRole } from '../../db/schema.ts';
@@ -82,11 +82,10 @@ export function findApplicationDetails(db: Db, userId: string) {
     .executeTakeFirst();
 }
 
-/** The application columns of users, as written at sign-up and on reapplying. */
-export interface ApplicationColumns {
+/** The columns someone edits on their own profile (everything but phone, role and status). */
+export interface ProfileColumns {
   name: string;
   maidenName: string | null;
-  phoneNumber: string;
   city: string;
   state: string;
   country: string;
@@ -105,11 +104,15 @@ export interface ApplicationColumns {
   weeklyHoursId: number | null;
 }
 
-function applicationRow(values: ApplicationColumns) {
+/** The application columns of users, as written at sign-up and on reapplying. */
+export interface ApplicationColumns extends ProfileColumns {
+  phoneNumber: string;
+}
+
+function profileRow(values: ProfileColumns) {
   return {
     name: values.name,
     maiden_name: values.maidenName,
-    phone_number: values.phoneNumber,
     city: values.city,
     state: values.state,
     country_code: values.country,
@@ -127,6 +130,10 @@ function applicationRow(values: ApplicationColumns) {
     join_reason_other: values.joinReasonOther,
     weekly_hours_id: values.weeklyHoursId,
   };
+}
+
+function applicationRow(values: ApplicationColumns) {
+  return { ...profileRow(values), phone_number: values.phoneNumber };
 }
 
 export async function insertProfile(
@@ -157,6 +164,74 @@ export function lockAvatarKey(trx: Db, userId: string) {
 
 export async function setAvatarKey(trx: Db, userId: string, key: string | null): Promise<void> {
   await trx.updateTable('users').set({ avatar_key: key }).where('user_id', '=', userId).execute();
+}
+
+/**
+ * Her editable profile as stored, with the ids of her multi-select answers, locked until the
+ * transaction ends (saving an edit): two saves at once take turns, and each compares against
+ * what the other wrote.
+ */
+export async function lockEditableProfile(trx: Db, userId: string) {
+  const row = await trx
+    .selectFrom('users as u')
+    .select((eb) => [
+      'u.role',
+      'u.status',
+      ...PROFILE_COLUMNS.map((column) => `u.${column}` as const),
+      eb
+        .selectFrom('user_jodhpur_connections')
+        .select(
+          sql<number[]>`coalesce(array_agg(connection_id order by connection_id), '{}')::int[]`.as(
+            'ids',
+          ),
+        )
+        .whereRef('user_id', '=', 'u.user_id')
+        .as('connection_ids'),
+      eb
+        .selectFrom('user_join_reasons')
+        .select(
+          sql<
+            number[]
+          >`coalesce(array_agg(join_reason_id order by join_reason_id), '{}')::int[]`.as('ids'),
+        )
+        .whereRef('user_id', '=', 'u.user_id')
+        .as('join_reason_ids'),
+    ])
+    .where('u.user_id', '=', userId)
+    .forNoKeyUpdate('u')
+    .executeTakeFirst();
+  return row;
+}
+
+/** The columns of profileRow, read back to see whether an edit changes anything. */
+const PROFILE_COLUMNS = [
+  'name',
+  'maiden_name',
+  'city',
+  'state',
+  'country_code',
+  'school_pass_year',
+  'school_name',
+  'college_pass_year',
+  'college_name',
+  'highest_degree',
+  'profession',
+  'occupation',
+  'linkedin_url',
+  'journey_stage_id',
+  'journey_stage_other',
+  'connection_other',
+  'join_reason_other',
+  'weekly_hours_id',
+] as const satisfies readonly (keyof ReturnType<typeof profileRow>)[];
+
+/** Her edited profile: the columns only; phone, role, status and the review stay. */
+export async function updateProfile(
+  trx: Db,
+  userId: string,
+  values: ProfileColumns,
+): Promise<void> {
+  await trx.updateTable('users').set(profileRow(values)).where('user_id', '=', userId).execute();
 }
 
 /** The applicant's row, locked until the transaction ends (reapplying). */
