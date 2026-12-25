@@ -1,3 +1,4 @@
+import { SITE_URL } from '../../../../app/site';
 import { useToast } from '../../../../components/ui/toast';
 import { copyText } from '../../../../lib/clipboard';
 import { blogPath } from '../../lib/paths';
@@ -8,14 +9,14 @@ interface ShareButtonProps {
 }
 
 /**
- * "Copy link" in the article's author block: copies the blog's full URL and confirms with a
- * toast. 32px to look at, 44px to touch.
+ * "Copy link" in the article's author block: copies the article's full URL on the site's
+ * own address (even when read on another one) and confirms with a toast. 32px to look at, 44px to touch.
  */
 export function ShareButton({ blogId }: ShareButtonProps) {
   const toast = useToast();
 
   const share = async () => {
-    const url = new URL(blogPath(blogId), window.location.origin).href;
+    const url = new URL(blogPath(blogId), SITE_URL || window.location.origin).href;
     if (await copyText(url)) toast.success('Link copied');
     else toast.error('Couldn’t copy the link. Copy it from the address bar instead.');
   };

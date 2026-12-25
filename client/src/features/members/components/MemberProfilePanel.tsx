@@ -57,10 +57,10 @@ function ProfileSections({ memberId }: { memberId: string }) {
           )}
         </div>
       </PanelSection>
-      <PanelSection title="Blogs and comments">
+      <PanelSection title="Articles and comments">
         <AuthorActivity authorId={memberId} />
       </PanelSection>
-      <PanelSection title="Queries">
+      <PanelSection title="Ask the Community">
         <MemberQueries authorId={memberId} />
       </PanelSection>
     </>

@@ -23,21 +23,21 @@ const fetchMyBlogs = (cursor: string | null, limit: number, signal: AbortSignal)
 const fetchMyComments = (cursor: string | null, limit: number, signal: AbortSignal) =>
   blogsApi.listMyComments({ cursor, limit }, signal);
 
-/** "My blogs": the member's own blogs, newest first. */
+/** "My articles": the member's own blogs, newest first. */
 export function MyBlogs() {
   const list = usePagedList('me/blogs', fetchMyBlogs, { pageSize: PAGE_SIZE });
   return (
     <ActivitySection
-      title="My blogs"
+      title="My articles"
       list={list}
       empty={
         <>
-          <p>You haven’t written a blog yet.</p>
+          <p>You haven’t written an article yet.</p>
           <Link
             to={BLOGS_PATH}
             className={buttonClasses({ variant: 'outline', className: 'mt-3' })}
           >
-            Go to the blogs
+            Go to Insights
           </Link>
         </>
       }
@@ -53,7 +53,7 @@ export function MyComments() {
     <ActivitySection
       title="My comments"
       list={list}
-      empty={<p>You haven’t commented on a blog yet.</p>}
+      empty={<p>You haven’t commented on an article yet.</p>}
       renderItem={(comment: MyComment) => <CommentItem key={comment.id} comment={comment} />}
     />
   );
@@ -79,9 +79,9 @@ export function AuthorActivity({ authorId }: { authorId: string }) {
     <div className="flex flex-col gap-6">
       <ActivitySection
         embedded
-        title="Blogs"
+        title="Articles"
         list={blogs}
-        empty={<p>No blogs yet.</p>}
+        empty={<p>No articles yet.</p>}
         renderItem={(blog: Blog) => <BlogItem key={blog.id} blog={blog} compact />}
       />
       <ActivitySection

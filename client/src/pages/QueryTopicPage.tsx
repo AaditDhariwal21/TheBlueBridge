@@ -36,7 +36,7 @@ export function QueryTopicPage() {
   usePageHead(
     topic
       ? {
-          title: `${topicTitle(topic)} — The Blue Bridge`,
+          title: `${topicTitle(topic)} | The Blue Bridge`,
           description: 'Questions answered by the Blue Bridge’s ambassadors.',
           noindex: true,
         }
@@ -48,7 +48,7 @@ export function QueryTopicPage() {
       right={{ label: 'Topics', content: <TopicsPanel currentId={topicId} /> }}
       header={
         <div className="pb-6 lg:pt-4">
-          <BackLink fallback={QUERIES_PATH} label="Back to Queries" />
+          <BackLink fallback={QUERIES_PATH} label="Back to Ask the Community" />
         </div>
       }
     >

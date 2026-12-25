@@ -10,12 +10,16 @@ export const OG_IMAGE = {
   alt: 'Two women meeting at the centre of a glowing bridge above the words The Blue Bridge',
 } as const;
 
+/** Explains who can join and how; every "Explore Membership" leads here. */
+export const MEMBERSHIP_PATH = '/membership';
+
 export const NAV_LINKS = [
   { to: '/', label: 'Home' },
   { to: '/community', label: 'Community' },
-  { to: '/blogs', label: 'Blogs' },
-  { to: '/queries', label: 'Queries' },
-  { to: '/about', label: 'About' },
+  { to: '/blogs', label: 'Insights' },
+  { to: '/queries', label: 'Ask the Community' },
+  { to: '/about', label: 'About Us' },
+  { to: MEMBERSHIP_PATH, label: 'Membership' },
 ] as const;
 
 export const COPYRIGHT = '© 2026 The Blue Bridge';

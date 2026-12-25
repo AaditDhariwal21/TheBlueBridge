@@ -152,29 +152,26 @@ On a filled (navy) chip the dot gets a paper ring so black stays visible.
 - Self-hosted via `@fontsource` (Playfair Display 400/500/600 + 400/500 italic, Inter
   variable), latin subset, `font-display: swap`. Only the two most critical faces are preloaded.
 
-| Token                       | Family            | Mobile (<640)                 | ≥640 / desktop                                   | Reference usage                                          |
-| --------------------------- | ----------------- | ----------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
-| `--text-display`            | Playfair          | 2.25rem / 1.15 **[new]**      | 3.5rem / 1.1                                     | Home statement **[new]**                                 |
-| `--text-h1`                 | Playfair          | 1.875rem / 1.2 (30/36)        | 2.25rem / 1.11 (36/40) → 2.75rem at lg **[new]** | About / Community `h1`                                   |
-| `--text-h2`                 | Playfair          | 1.875rem / 1.2                | 1.875rem → 2.25rem at lg                         | "Connection. Community. Confluence."                     |
-| `--text-lead-serif`         | Playfair          | 1.5rem / 1.375 (24/33)        | 1.75rem / 1.375 (28/38.5)                        | Problem statement; About closing (italic)                |
-| `--text-tagline`            | Playfair _italic_ | 1.5rem / 1.33 (24/32)         | 1.875rem / 1.2 (30/36)                           | Hero tagline                                             |
-| `--text-h3`                 | Playfair          | 1.25rem / 1.4 (20/28)         | same                                             | Pillar labels, audience headings                         |
-| `--text-wordmark`           | Playfair          | 1.25rem / 1.4, tracking 0.5px | same                                             | Header wordmark (footer 18/28)                           |
-| `--text-lg`                 | Inter             | 1.125rem / 1.625 (18/29.25)   | same                                             | All body paragraphs (muted)                              |
-| `--text-base`               | Inter             | 1rem / 1.5                    | same                                             | Closing body copy                                        |
-| `--text-sm`                 | Inter             | 0.875rem / 1.43 (14/20)       | same                                             | Nav, buttons, inputs                                     |
-| `--text-xs`                 | Inter             | 0.75rem / 1.33 (12/16)        | same                                             | Copyright                                                |
-| `--tracking-wordmark`       |                   | 0.5px                         |                                                  | Wordmark                                                 |
-| `--tracking-caps` **[new]** | Inter             | 0.18em                        |                                                  | Small-caps eyebrows (echoes the image's spaced sub-line) |
+| Token                       | Family   | Mobile (<640)                 | ≥640 / desktop                                   | Reference usage                                          |
+| --------------------------- | -------- | ----------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
+| `--text-display`            | Playfair | 2.25rem / 1.15 **[new]**      | 3.5rem / 1.1                                     | Home statement **[new]**                                 |
+| `--text-h1`                 | Playfair | 1.875rem / 1.2 (30/36)        | 2.25rem / 1.11 (36/40) → 2.75rem at lg **[new]** | About / Community `h1`                                   |
+| `--text-h2`                 | Playfair | 1.875rem / 1.2                | 1.875rem → 2.25rem at lg                         | "Connection. Community. Confluence."                     |
+| `--text-lead-serif`         | Playfair | 1.5rem / 1.375 (24/33)        | 1.75rem / 1.375 (28/38.5)                        | Problem statement; About closing (italic)                |
+| `--text-h3`                 | Playfair | 1.25rem / 1.4 (20/28)         | same                                             | Pillar labels, audience headings                         |
+| `--text-wordmark`           | Playfair | 1.25rem / 1.4, tracking 0.5px | same                                             | Header wordmark (footer 18/28)                           |
+| `--text-lg`                 | Inter    | 1.125rem / 1.625 (18/29.25)   | same                                             | All body paragraphs (muted)                              |
+| `--text-base`               | Inter    | 1rem / 1.5                    | same                                             | Closing body copy                                        |
+| `--text-sm`                 | Inter    | 0.875rem / 1.43 (14/20)       | same                                             | Nav, buttons, inputs                                     |
+| `--text-xs`                 | Inter    | 0.75rem / 1.33 (12/16)        | same                                             | Copyright                                                |
+| `--tracking-wordmark`       |          | 0.5px                         |                                                  | Wordmark                                                 |
+| `--tracking-caps` **[new]** | Inter    | 0.18em                        |                                                  | Small-caps eyebrows (echoes the image's spaced sub-line) |
 
 Reading measure: reference paragraphs cap at `64rem` (≈150 characters, too long).
 Blog articles and query pages fill the page column (the title, author block, body and comments
 share one width); the body is `--text-reading` (1.125rem / 1.75 line height).
 
-Justified prose (Home mission and pillars) uses the `text-justified` utility in `index.css`:
-`text-align: justify`, `text-justify: inter-word`, automatic hyphenation (`lang="en"`), plain
-wrapping. Checked at 320, 360, 390, 768 and 1280 px.
+Prose is left-aligned.
 
 ## 4. Spacing, layout, radius, shadow, motion
 

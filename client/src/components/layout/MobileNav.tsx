@@ -5,13 +5,13 @@ import { NAV_LINKS } from '../../app/site';
 import { Motto } from '../ui/Motto';
 import { Wordmark } from '../ui/Wordmark';
 import { Container } from './Container';
-import { NavItem, AccountLink } from './NavItem';
+import { AccountLink, JoinLink, NavItem } from './NavItem';
 
-/** Must match the `sm` breakpoint where the desktop nav takes over. */
-const DESKTOP_QUERY = '(min-width: 40rem)';
+/** Must match the `lg` breakpoint where the desktop nav takes over. */
+const DESKTOP_QUERY = '(min-width: 64rem)';
 
 /**
- * Full-screen mobile menu built on the native modal <dialog>:
+ * Full-screen menu for phones and tablets, built on the native modal <dialog>:
  * - showModal() makes the rest of the page inert, so focus stays inside.
  * - Escape fires the dialog's native `cancel` → `close`.
  * - Focus returns to the menu button on close.
@@ -64,7 +64,7 @@ export function MobileNav() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls="mobile-nav"
-        className="-mr-2 grid size-11 place-items-center text-text sm:hidden"
+        className="-mr-2 grid size-11 place-items-center text-text lg:hidden"
       >
         <MenuIcon />
       </button>
@@ -75,7 +75,7 @@ export function MobileNav() {
         aria-label="Menu"
         data-tone="inverse"
         onClose={handleClose}
-        className="m-0 size-full max-h-none max-w-none bg-bg p-0 text-text backdrop:bg-transparent sm:hidden"
+        className="m-0 size-full max-h-none max-w-none bg-bg p-0 text-text backdrop:bg-transparent lg:hidden"
       >
         <div className="flex min-h-full animate-rise flex-col">
           <Container className="flex h-header shrink-0 items-center justify-between">
@@ -102,6 +102,7 @@ export function MobileNav() {
                 <AccountLink className="block py-2" onNavigate={hide} />
               </li>
             </ul>
+            <JoinLink className="mt-8 self-start" onNavigate={hide} />
             <Motto className="mt-auto pt-12" />
           </Container>
         </div>

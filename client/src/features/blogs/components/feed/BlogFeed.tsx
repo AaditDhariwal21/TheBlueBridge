@@ -25,9 +25,9 @@ let feedHasEntered = false;
 const normalise = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 interface BlogFeedProps {
-  /** Beside the search box (from `lg`): the "Write a blog" button. */
+  /** Beside the search box (from `lg`): the "Write an article" button. */
   writeAction?: ReactNode;
-  /** Offered in the empty state, e.g. a "Write a blog" button. */
+  /** Offered in the empty state, e.g. a "Write an article" button. */
   emptyAction?: ReactNode;
 }
 
@@ -57,9 +57,9 @@ export function BlogFeed({ writeAction, emptyAction }: BlogFeedProps) {
   return (
     <div>
       <div className="flex items-center gap-3">
-        <div role="search" aria-label="Blogs" className="relative min-w-0 flex-1">
+        <div role="search" aria-label="Insights" className="relative min-w-0 flex-1">
           <label htmlFor={inputId} className="sr-only">
-            Search blogs
+            Search articles
           </label>
           <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-text-muted" />
           <input
@@ -69,7 +69,7 @@ export function BlogFeed({ writeAction, emptyAction }: BlogFeedProps) {
             onChange={(event) => {
               setQuery(event.target.value);
             }}
-            placeholder="Search blogs"
+            placeholder="Search articles"
             aria-describedby={hintId}
             maxLength={FEED_SEARCH_RULES.queryMax}
             autoComplete="off"
@@ -102,7 +102,7 @@ function LatestBlogs({ emptyAction }: Pick<BlogFeedProps, 'emptyAction'>) {
   const feed = useFeed();
   return (
     <FeedList
-      label="Blogs, newest first"
+      label="Articles, newest first"
       blogs={feed.items}
       loading={feed.status === 'loading'}
       failed={feed.status === 'error'}
@@ -113,7 +113,7 @@ function LatestBlogs({ emptyAction }: Pick<BlogFeedProps, 'emptyAction'>) {
       onHighlightDone={feed.markHighlightSeen}
       empty={
         <StateMessage
-          title="No blogs yet"
+          title="No articles yet"
           icon={<PenIcon className="size-5" />}
           action={emptyAction}
           className="bg-surface"
@@ -137,7 +137,7 @@ function SearchResults({
   const results = useFeedSearch(q, categoryIds);
   return (
     <FeedList
-      label={q ? 'Search results, most relevant first' : 'Filtered blogs, newest first'}
+      label={q ? 'Search results, most relevant first' : 'Filtered articles, newest first'}
       blogs={results.items}
       loading={results.status === 'loading'}
       failed={results.status === 'error'}
@@ -147,7 +147,7 @@ function SearchResults({
       empty={
         <StateMessage
           role="status"
-          title="No blogs match"
+          title="No articles match"
           icon={<SearchIcon className="size-5" />}
           className="bg-surface"
           action={
@@ -256,7 +256,7 @@ function FeedList({
       {failed && (
         <StateMessage
           role="alert"
-          title={blogs.length > 0 ? 'Couldn’t load more blogs' : 'Couldn’t load blogs'}
+          title={blogs.length > 0 ? 'Couldn’t load more articles' : 'Couldn’t load articles'}
           className="mt-5 bg-surface"
           action={
             <Button variant="subtle" onClick={retry}>
@@ -279,8 +279,8 @@ function FeedList({
       {/* Polite progress announcements for screen-reader users. */}
       <p role="status" className="sr-only">
         {loading
-          ? 'Loading blogs…'
-          : `Showing ${plural(blogs.length, 'blog', 'blogs')}${hasMore ? '. Scroll for more.' : '.'}`}
+          ? 'Loading articles…'
+          : `Showing ${plural(blogs.length, 'article', 'articles')}${hasMore ? '. Scroll for more.' : '.'}`}
       </p>
     </div>
   );

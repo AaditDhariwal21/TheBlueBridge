@@ -347,7 +347,7 @@ function EducationStep({ draft, errors, update }: StepFieldsProps) {
         {...shared}
         field="occupation"
         label="Occupation or job title"
-        hint="For example, Chartered Accountant. Shown with your name on your blogs and comments."
+        hint="For example, Chartered Accountant. Shown with your name on your articles and comments."
         max={L.occupationMax}
         autoComplete="organization-title"
       />

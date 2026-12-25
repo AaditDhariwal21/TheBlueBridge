@@ -35,13 +35,13 @@ export function QueryPage() {
   usePageHead(
     query
       ? {
-          title: `${query.visibility === 'private' ? 'Private query' : 'Query'} in ${query.topic.title} — The Blue Bridge`,
+          title: `${query.visibility === 'private' ? 'Private query' : 'Query'} in ${query.topic.title} | The Blue Bridge`,
           description: `A question in ${query.topic.title}, answered by the Blue Bridge’s ambassadors.`,
           noindex: true,
         }
       : status === 'missing'
         ? {
-            title: 'Query not available — The Blue Bridge',
+            title: 'Query not available | The Blue Bridge',
             description: 'This query is not available.',
             noindex: true,
           }
@@ -52,7 +52,7 @@ export function QueryPage() {
     <QueriesLayout
       header={
         <div className="flex flex-wrap items-center justify-between gap-x-4 pb-6 lg:pt-4">
-          <BackLink fallback={backTo} label="Back to Queries" />
+          <BackLink fallback={backTo} label="Back to Ask the Community" />
           {query && (
             <RemoveQuery query={query} onRemoved={() => void navigate(backTo, { replace: true })} />
           )}

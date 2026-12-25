@@ -51,7 +51,7 @@ function MembersSection() {
 
 function NoAccess() {
   usePageHead({
-    title: 'No access — The Blue Bridge',
+    title: 'No access | The Blue Bridge',
     description: 'The admin panel is only for Blue Bridge admins.',
     noindex: true,
   });

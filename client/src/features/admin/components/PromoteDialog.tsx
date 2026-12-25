@@ -138,8 +138,8 @@ function PromoteForm({
     >
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-gutter py-5 sm:px-6">
         <p className="text-sm text-text-muted">
-          {name} becomes an ambassador at once: they can answer queries and moderate blogs in their
-          categories. The change is recorded in the activity log.
+          {name} becomes an ambassador at once: they can answer queries and moderate articles in
+          their categories. The change is recorded in the activity log.
         </p>
 
         <CategoryPicker

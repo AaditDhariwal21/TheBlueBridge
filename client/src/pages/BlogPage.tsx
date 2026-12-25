@@ -36,13 +36,13 @@ export function BlogPage() {
   usePageHead(
     blog
       ? {
-          title: `${blog.title} — The Blue Bridge`,
+          title: `${blog.title} | The Blue Bridge`,
           description: summarise(blog.body ?? blog.excerpt, DESCRIPTION_LENGTH),
         }
       : status === 'missing'
         ? {
-            title: 'Blog not available — The Blue Bridge',
-            description: 'This blog is no longer available.',
+            title: 'Article not available | The Blue Bridge',
+            description: 'This article is no longer available.',
             noindex: true,
           }
         : null,
@@ -52,7 +52,7 @@ export function BlogPage() {
     <BlogsLayout
       header={
         <div className="flex flex-wrap items-center justify-between gap-x-4 pb-6 lg:pt-4">
-          <BackLink fallback={BLOGS_PATH} label="Back to Blogs" />
+          <BackLink fallback={BLOGS_PATH} label="Back to Insights" />
           {blog && <RemoveBlog blog={blog} />}
         </div>
       }
@@ -70,7 +70,7 @@ export function BlogPage() {
         ) : status === 'missing' ? (
           <DeadEnd
             headingLevel="h1"
-            title="This blog is no longer available"
+            title="This article is no longer available"
             actions={
               <Link to={BLOGS_PATH} className={buttonClasses()}>
                 Back to the feed
@@ -83,7 +83,7 @@ export function BlogPage() {
           <StateMessage
             role="alert"
             headingLevel="h1"
-            title="This blog didn’t load"
+            title="This article didn’t load"
             action={
               <Button variant="subtle" onClick={retry}>
                 Try again
@@ -93,7 +93,7 @@ export function BlogPage() {
             Check your connection and try again.
           </StateMessage>
         ) : (
-          <ArticleSkeleton label="Loading blog…" />
+          <ArticleSkeleton label="Loading article…" />
         )}
       </div>
     </BlogsLayout>
@@ -126,13 +126,13 @@ function RemoveBlog({ blog }: { blog: Blog }) {
         aria-haspopup="dialog"
         className={dangerTextClasses('-mr-2')}
       >
-        Remove blog
+        Remove article
       </button>
       <ConfirmDialog
         open={confirming}
-        title="Remove this blog?"
+        title="Remove this article?"
         tone="danger"
-        confirmLabel="Remove blog"
+        confirmLabel="Remove article"
         busyLabel="Removing…"
         onClose={() => {
           setConfirming(false);
@@ -140,7 +140,7 @@ function RemoveBlog({ blog }: { blog: Blog }) {
         onConfirm={async () => {
           await deleteBlog(blog.id);
           setConfirming(false);
-          toast.success('The blog was removed.');
+          toast.success('The article was removed.');
           void navigate(BLOGS_PATH, { replace: true });
         }}
       >

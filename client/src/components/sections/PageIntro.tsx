@@ -1,32 +1,42 @@
 import type { ReactNode } from 'react';
 
+import { cn } from '../../lib/cn';
 import { Container } from '../layout/Container';
 import { Section } from '../layout/Section';
 
 interface PageIntroProps {
+  eyebrow: string;
   title: string;
-  /** Optional visual shown beside the title on wide screens, below it on narrow ones. */
+  /** The lead paragraph and any actions. */
+  children: ReactNode;
+  /** Shown beside the text on wide screens, below it on narrow ones. Without one, the lead is. */
   aside?: ReactNode;
 }
 
-/**
- * Top-of-page band for inner pages: the page's single h1. Compact, so the page's main
- * content (on Community, the member directory) starts within the first screen.
- */
-export function PageIntro({ title, aside }: PageIntroProps) {
+/** Top-of-page band for inner pages: the page's single h1 and its lead, with an optional picture. */
+export function PageIntro({ eyebrow, title, children, aside }: PageIntroProps) {
+  const lead = <div className="max-w-reading text-body-lg text-text-muted">{children}</div>;
   return (
-    <Section aria-labelledby="page-title" spacing="none" className="pt-10 sm:pt-14">
-      <Container className="grid items-end gap-6 lg:grid-cols-12 lg:gap-10">
+    <Section
+      aria-labelledby="page-title"
+      spacing="none"
+      className="pt-12 pb-section sm:pt-16 lg:pt-20"
+    >
+      <Container className="grid items-center gap-6 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-7">
-          <h1 id="page-title" className="text-h2 tracking-tight motion-safe:animate-rise">
+          <p className="text-xs tracking-caps text-text-muted uppercase">{eyebrow}</p>
+          <h1 id="page-title" className="mt-4 text-display tracking-tight motion-safe:animate-rise">
             {title}
           </h1>
           <div
             aria-hidden="true"
-            className="mt-5 h-px w-24 bg-linear-to-r from-accent-soft to-accent-2-soft"
+            className="mt-6 h-px w-24 bg-linear-to-r from-accent-soft to-accent-2-soft"
           />
+          {aside && <div className="mt-6">{lead}</div>}
         </div>
-        {aside && <div className="max-w-narrow lg:col-span-5 lg:max-w-none">{aside}</div>}
+        <div className={cn('lg:col-span-5', aside ? 'mt-4 lg:mt-0' : 'lg:self-end')}>
+          {aside ?? lead}
+        </div>
       </Container>
     </Section>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { Container } from '../../../components/layout/Container';
 import { Section } from '../../../components/layout/Section';
@@ -9,6 +9,7 @@ import { SearchFilterBar } from '../../../components/ui/SearchFilterBar';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { StateMessage } from '../../../components/ui/StateMessage';
 import { useDebouncedValue } from '../../../lib/useDebouncedValue';
+import { useHashTarget } from '../../../lib/useHashTarget';
 import { usePagedList, type PagedList } from '../../../lib/usePagedList';
 import { useQuery } from '../../../lib/useQuery';
 import { useAuth } from '../../auth/authContext';
@@ -24,27 +25,32 @@ import {
 } from '../api';
 import type { MemberSummary } from '../types';
 import { MemberProfilePanel } from './MemberProfilePanel';
+import { DIRECTORY_ID } from '../paths';
 import { ROLE_SECTIONS } from '../roles';
 import { RoleSections } from './RoleSections';
 
 const isRole = (id: string): id is Role => ROLE_SECTIONS.some((s) => s.role === id);
 
 /**
- * The member directory, below the Community page's introduction: one search and role
+ * The member directory, at the end of the Community page: one search and role
  * filter, then the people grouped as Admins, Ambassadors and Members (search results stay
  * in their groups). It carries contact details, so only approved members see it.
  */
 export function MemberDirectory() {
   const { state } = useAuth();
   const me = state.status === 'signedIn' ? state.me : null;
+  const ref = useRef<HTMLDivElement>(null);
+  useHashTarget(DIRECTORY_ID, ref);
 
   return (
     <Section aria-labelledby="directory-title" className="border-t border-border">
       <Container>
+        {/* Where "Go to the member directory" lands, clear of the sticky header. */}
+        <div ref={ref} id={DIRECTORY_ID} className="scroll-mt-24" />
         <header className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-reading">
             <h2 id="directory-title" className="text-h2 tracking-tight">
-              The community
+              Member directory
             </h2>
             <div
               aria-hidden="true"

@@ -14,7 +14,7 @@ interface BlogsLayoutProps {
   isFeed?: boolean;
 }
 
-/** The frame of every Blogs page (ColumnsLayout): "How Blogs Work" on the left. */
+/** The frame of every Blogs page (ColumnsLayout): "How Insights Work" on the left. */
 export function BlogsLayout({ header, children, isFeed = false }: BlogsLayoutProps) {
   // Warm the pages a click away, so following a link never shows a blank fallback.
   useEffect(() => {
@@ -26,16 +26,16 @@ export function BlogsLayout({ header, children, isFeed = false }: BlogsLayoutPro
   return (
     <ColumnsLayout
       header={header}
-      left={{ label: 'How Blogs Work', content: <HowBlogsWork /> }}
+      left={{ label: 'How Insights Work', content: <HowBlogsWork /> }}
       {...(isFeed && {
         right: {
-          label: 'Ask our ambassadors',
+          label: 'Ask the Community',
           content: (
             <PointerCard
               title="Have a question?"
-              text="Ask our ambassadors in Queries, publicly or privately."
+              text="Post a query in Ask the Community, publicly or privately, and our ambassadors answer."
               to={QUERIES_PATH}
-              action="Ask our ambassadors"
+              action="Ask the Community"
             />
           ),
         },

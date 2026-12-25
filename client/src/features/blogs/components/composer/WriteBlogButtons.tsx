@@ -25,7 +25,7 @@ interface WriteBlogEntryProps {
 }
 
 /**
- * "Write a blog" for everyone, doing what each person can: approved members open the
+ * "Write an article" for everyone, doing what each person can: approved members open the
  * composer; visitors go to sign in (and come back here); accounts waiting for approval see why
  * they can't yet (the floating button is left out for them). Nothing while auth is loading.
  */
@@ -38,7 +38,7 @@ export function WriteBlogEntry({ variant = 'pill', onWrite, composerOpen }: Writ
   const label = (
     <>
       {variant === 'fab' ? <PenIcon className="size-5" /> : <PenIcon />}
-      Write a blog
+      Write an article
     </>
   );
 
@@ -59,7 +59,7 @@ export function WriteBlogEntry({ variant = 'pill', onWrite, composerOpen }: Writ
     return (
       <Link
         to={signInPathFor(pathname + search)}
-        title="Sign in to write a blog"
+        title="Sign in to write an article"
         className={className}
       >
         {label}
@@ -70,7 +70,7 @@ export function WriteBlogEntry({ variant = 'pill', onWrite, composerOpen }: Writ
     const why =
       state.me.status === 'pending'
         ? 'You can write once an admin approves your account.'
-        : 'Your account isn’t active, so you can’t write blogs.';
+        : 'Your account isn’t active, so you can’t write articles.';
     return (
       <button
         type="button"

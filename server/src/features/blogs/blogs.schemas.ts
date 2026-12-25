@@ -95,7 +95,7 @@ export const feedQuery = z
 const blogContent = z.unknown().transform((value, ctx): { content: RichDoc; body: string } => {
   const content = parseRichDoc(value);
   if (!content) {
-    ctx.addIssue({ code: 'custom', message: 'This blog has formatting that can’t be saved.' });
+    ctx.addIssue({ code: 'custom', message: 'This article has formatting that can’t be saved.' });
     return z.NEVER;
   }
   const body = toPlainText(content);
@@ -105,7 +105,7 @@ const blogContent = z.unknown().transform((value, ctx): { content: RichDoc; body
       code: 'custom',
       message:
         length === 0
-          ? 'Write your blog.'
+          ? 'Write your article.'
           : length < BLOG_LIMITS.bodyMin
             ? `Use at least ${BLOG_LIMITS.bodyMin} characters.`
             : `Keep this under ${BLOG_LIMITS.bodyMax.toLocaleString('en-IN')} characters.`,
@@ -116,7 +116,7 @@ const blogContent = z.unknown().transform((value, ctx): { content: RichDoc; body
 });
 
 export const createBlogBody = z.strictObject({
-  title: singleLineText(BLOG_LIMITS.titleMin, BLOG_LIMITS.titleMax, 'Give your blog a title.'),
+  title: singleLineText(BLOG_LIMITS.titleMin, BLOG_LIMITS.titleMax, 'Give your article a title.'),
   content: blogContent,
   categoryIds: z
     .array(z.uuid({ error: 'Choose categories from the list.' }), {

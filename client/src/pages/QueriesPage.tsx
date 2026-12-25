@@ -10,19 +10,19 @@ export function QueriesPage() {
     <QueriesLayout
       header={
         <FeedHeader
-          title="Queries"
-          subtitle="Choose a topic and ask. Its ambassadors answer."
-          link={{ to: BLOGS_PATH, label: 'Have a story to share? Go to Blogs' }}
+          title="Ask the Community"
+          subtitle="Choose a topic and post a query. Its ambassadors answer."
+          link={{ to: BLOGS_PATH, label: 'Have a story to share? Go to Insights' }}
         />
       }
       right={{
-        label: 'Blogs',
+        label: 'Insights',
         content: (
           <PointerCard
             title="Have a story to share?"
-            text="Write a blog, or read what other members have learned."
+            text="Write an article, or read what other members have learned."
             to={BLOGS_PATH}
-            action="Go to Blogs"
+            action="Go to Insights"
           />
         ),
       }}

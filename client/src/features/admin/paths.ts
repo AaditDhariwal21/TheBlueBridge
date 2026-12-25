@@ -66,7 +66,7 @@ export const ADMIN_GROUPS: readonly { title: string; sections: readonly AdminSec
       {
         id: 'queryTopics',
         title: 'Query topics',
-        description: 'Start a category’s topic for queries, or remove one.',
+        description: 'Start a category’s topic in Ask the Community, or remove one.',
         to: `${ADMIN_PATH}/query-topics`,
       },
     ],
