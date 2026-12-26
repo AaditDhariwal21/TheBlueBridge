@@ -50,7 +50,7 @@ export function SignUpPage() {
     <AuthShell
       eyebrow="Join"
       title="Create your account"
-      intro={<p>A professional community of women connected to Jodhpur, by invitation.</p>}
+      intro={<p>A community of professional women from Jodhpur, by invitation.</p>}
       footer={
         step.name !== 'received' && (
           <p>

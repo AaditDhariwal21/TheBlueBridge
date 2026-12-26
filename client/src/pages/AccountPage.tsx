@@ -76,7 +76,7 @@ export function AccountPage() {
           </p>
           <div className="flex flex-wrap gap-3">
             <Link to="/blogs" className={buttonClasses({ variant: 'outline' })}>
-              Read Insights
+              Read the blogs
             </Link>
             <Button variant="outline" onClick={checkApproval}>
               Check again
@@ -141,14 +141,14 @@ export function AccountPage() {
         Go to Admin Panel
       </Link>
       <Link to="/blogs" className={buttonClasses({ variant: 'outline' })}>
-        Go to Insights
+        Go to the blogs
       </Link>
       {signOutButton}
     </div>
   ) : (
     <div className="flex flex-wrap gap-3">
       <Link to="/blogs" className={buttonClasses({ variant: 'outline' })}>
-        Go to Insights
+        Go to the blogs
       </Link>
       {signOutButton}
     </div>

@@ -4,7 +4,7 @@ import { TwoWaysPanel } from '../../blogs/components/shared/TwoWaysPanel';
 export function HowQueriesWork() {
   return (
     <TwoWaysPanel
-      title="How to Ask the Community"
+      title="How Queries Work"
       ways={[
         {
           icon: <GlobeIcon />,

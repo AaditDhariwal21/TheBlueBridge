@@ -65,9 +65,9 @@ export function AdminCategories() {
         Categories
       </h2>
       <p className="mt-1 text-sm text-text-muted">
-        Articles, queries and ambassadors are organised by category. Changes show everywhere at
-        once. Categories can’t be deleted. Ambassadors don’t get a new category automatically: they
-        ask for it from their account.
+        Blogs, queries and ambassadors are organised by category. Changes show everywhere at once.
+        Categories can’t be deleted. Ambassadors don’t get a new category automatically: they ask
+        for it from their account.
       </p>
 
       <div className="mt-6" aria-busy={query.status === 'loading' || undefined}>
@@ -538,7 +538,7 @@ function EditForm({
     >
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-gutter py-5 sm:px-6">
         <p className="text-sm text-text-muted">
-          The new name and colour show everywhere at once: on articles, queries, ambassadors and
+          The new name and colour show everywhere at once: on blogs, queries, ambassadors and
           filters.
         </p>
         <CategoryFields

@@ -66,11 +66,11 @@ export function validateBlogDraft(draft: BlogDraft): {
 
   if (draft.categoryIds.length === 0) errors.categoryIds = 'Please choose at least one category.';
 
-  if (!body || !draft.content) errors.content = 'Please write your article.';
+  if (!body || !draft.content) errors.content = 'Please write your blog.';
   else if (body.length < BLOG_RULES.bodyMin)
-    errors.content = `Your article needs at least ${BLOG_RULES.bodyMin} characters. Add a little more.`;
+    errors.content = `Your blog needs at least ${BLOG_RULES.bodyMin} characters. Add a little more.`;
   else if (body.length > BLOG_RULES.bodyMax)
-    errors.content = `Please keep your article under ${BLOG_RULES.bodyMax.toLocaleString('en-IN')} characters.`;
+    errors.content = `Please keep your blog under ${BLOG_RULES.bodyMax.toLocaleString('en-IN')} characters.`;
 
   const content = draft.content;
   const valid = Object.keys(errors).length === 0 && content !== null;

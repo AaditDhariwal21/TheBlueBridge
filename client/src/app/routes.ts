@@ -3,7 +3,6 @@ import { matchPath } from 'react-router';
 
 import { HomePage } from '../pages/HomePage';
 import type { PageMeta } from './head';
-import { MEMBERSHIP_PATH } from './site';
 
 interface RouteDef {
   path: string;
@@ -27,7 +26,7 @@ function lazyPage<K extends string>(
 }
 
 const SOCIAL_DESCRIPTION =
-  'A professional community of women connected to Jodhpur, bringing together talent, experience and ambition across industries, generations and geographies.';
+  'A global community of professional women from Jodhpur — connection, community, confluence.';
 
 /**
  * The single route table. Home is bundled eagerly because it is the main
@@ -38,9 +37,9 @@ export const ROUTES = {
     path: '/',
     Component: HomePage,
     meta: {
-      title: 'The Blue Bridge | A professional community of women connected to Jodhpur',
+      title: 'The Blue Bridge — A global community of professional women from Jodhpur',
       description:
-        'Connected by Jodhpur. United by ambition. An invitation-led community of accomplished professionals, entrepreneurs and emerging talent.',
+        'The Blue Bridge connects professional women with Jodhpur roots across generations and geographies — for mentorship, opportunity and community.',
       socialDescription: SOCIAL_DESCRIPTION,
     },
   },
@@ -48,9 +47,9 @@ export const ROUTES = {
     path: '/about',
     ...lazyPage(() => import('../pages/AboutPage'), 'AboutPage'),
     meta: {
-      title: 'About Us | The Blue Bridge',
+      title: 'About — The Blue Bridge',
       description:
-        'Why The Blue Bridge exists: its story, vision, mission and philosophy, and the shared connection to Jodhpur behind them.',
+        'Why the Blue Bridge exists: to connect the accomplished women of Jodhpur across geographies and generations, so individual strengths become collective power.',
       socialDescription: SOCIAL_DESCRIPTION,
     },
   },
@@ -58,30 +57,18 @@ export const ROUTES = {
     path: '/community',
     ...lazyPage(() => import('../pages/CommunityPage'), 'CommunityPage'),
     meta: {
-      title: 'Community | The Blue Bridge',
+      title: 'Community — The Blue Bridge',
       description:
-        'Who you will meet in The Blue Bridge: established and emerging professional women connected to Jodhpur, what each brings, and how members take part.',
+        'Who the Blue Bridge is for: professional women, and aspiring and emerging women with Jodhpur roots, from entrepreneurs and corporate professionals to students and women returning to work.',
       socialDescription: SOCIAL_DESCRIPTION,
     },
   },
-  membership: {
-    path: MEMBERSHIP_PATH,
-    ...lazyPage(() => import('../pages/MembershipPage'), 'MembershipPage'),
-    meta: {
-      title: 'Membership | The Blue Bridge',
-      description:
-        'Who can join The Blue Bridge and how: a connection to Jodhpur, a referral code from an existing member, an application and an admin’s review.',
-      socialDescription: SOCIAL_DESCRIPTION,
-    },
-  },
-  /** Shown as "Insights"; the paths and code keep the name blogs, so shared links still work. */
   blogs: {
     path: '/blogs',
     ...lazyPage(() => import('../pages/BlogsPage'), 'BlogsPage'),
     meta: {
-      title: 'Insights | The Blue Bridge',
-      description:
-        'Articles, professional experience and industry perspectives from the members of The Blue Bridge.',
+      title: 'Blogs — The Blue Bridge',
+      description: 'Stories, lessons and practical advice from professional women of Jodhpur.',
       socialDescription: SOCIAL_DESCRIPTION,
     },
   },
@@ -89,18 +76,16 @@ export const ROUTES = {
     path: '/blogs/:blogId',
     ...lazyPage(() => import('../pages/BlogPage'), 'BlogPage'),
     meta: {
-      title: 'Insights | The Blue Bridge',
-      description:
-        'An article from The Blue Bridge, a professional community of women connected to Jodhpur.',
+      title: 'Blog — The Blue Bridge',
+      description: 'A blog from the Blue Bridge community of professional women from Jodhpur.',
     },
   },
-  /** Shown as "Ask the Community"; the paths and code keep the name queries. */
   queries: {
     path: '/queries',
     ...lazyPage(() => import('../pages/QueriesPage'), 'QueriesPage'),
     requiresAuth: true,
     meta: {
-      title: 'Ask the Community | The Blue Bridge',
+      title: 'Queries — The Blue Bridge',
       description:
         'Ask the Blue Bridge’s ambassadors a question, publicly or privately, and get answers from women who know the topic.',
       noindex: true,
@@ -111,7 +96,7 @@ export const ROUTES = {
     ...lazyPage(() => import('../pages/QueryTopicPage'), 'QueryTopicPage'),
     requiresAuth: true,
     meta: {
-      title: 'Ask the Community | The Blue Bridge',
+      title: 'Queries — The Blue Bridge',
       description: 'Questions answered by the Blue Bridge’s ambassadors.',
       noindex: true,
     },
@@ -122,7 +107,7 @@ export const ROUTES = {
     requiresAuth: true,
     // Generic, and never the query's text; the page sets its own once it loads.
     meta: {
-      title: 'Query | The Blue Bridge',
+      title: 'Query — The Blue Bridge',
       description: 'A question answered by the Blue Bridge’s ambassadors.',
       noindex: true,
     },
@@ -131,7 +116,7 @@ export const ROUTES = {
     path: '/blogs/query/:topicId',
     ...lazyPage(() => import('../pages/OldTopicLinkPage'), 'OldTopicLinkPage'),
     meta: {
-      title: 'Ask the Community | The Blue Bridge',
+      title: 'Queries — The Blue Bridge',
       description: 'Ask the Blue Bridge’s ambassadors a question.',
       noindex: true,
     },
@@ -140,7 +125,7 @@ export const ROUTES = {
     path: '/sign-in',
     ...lazyPage(() => import('../pages/SignInPage'), 'SignInPage'),
     meta: {
-      title: 'Sign in | The Blue Bridge',
+      title: 'Sign in — The Blue Bridge',
       description: 'Sign in to The Blue Bridge.',
       noindex: true,
     },
@@ -149,8 +134,8 @@ export const ROUTES = {
     path: '/sign-up',
     ...lazyPage(() => import('../pages/SignUpPage'), 'SignUpPage'),
     meta: {
-      title: 'Create your account | The Blue Bridge',
-      description: 'Join The Blue Bridge with a referral code from an existing member.',
+      title: 'Create your account — The Blue Bridge',
+      description: 'Join The Blue Bridge with an invitation from a member.',
       noindex: true,
     },
   },
@@ -160,7 +145,7 @@ export const ROUTES = {
     ...lazyPage(() => import('../pages/AdminPanelPage'), 'AdminPanelPage'),
     requiresAuth: true,
     meta: {
-      title: 'Admin panel | The Blue Bridge',
+      title: 'Admin panel — The Blue Bridge',
       description: 'Run The Blue Bridge: approvals, query topics and the activity log.',
       noindex: true,
     },
@@ -170,7 +155,7 @@ export const ROUTES = {
     ...lazyPage(() => import('../pages/AccountPage'), 'AccountPage'),
     requiresAuth: true,
     meta: {
-      title: 'Your account | The Blue Bridge',
+      title: 'Your account — The Blue Bridge',
       description: 'Your Blue Bridge account.',
       noindex: true,
     },
@@ -180,7 +165,7 @@ export const ROUTES = {
     ...lazyPage(() => import('../pages/EditProfilePage'), 'EditProfilePage'),
     requiresAuth: true,
     meta: {
-      title: 'Edit your profile | The Blue Bridge',
+      title: 'Edit your profile — The Blue Bridge',
       description: 'Update your Blue Bridge profile.',
       noindex: true,
     },
@@ -190,7 +175,7 @@ export const ROUTES = {
     ...lazyPage(() => import('../pages/ReapplyPage'), 'ReapplyPage'),
     requiresAuth: true,
     meta: {
-      title: 'Apply again | The Blue Bridge',
+      title: 'Apply again — The Blue Bridge',
       description: 'Send your application to The Blue Bridge again.',
       noindex: true,
     },
@@ -200,7 +185,7 @@ export const ROUTES = {
 export const NOT_FOUND = {
   ...lazyPage(() => import('../pages/NotFoundPage'), 'NotFoundPage'),
   meta: {
-    title: 'Page not found | The Blue Bridge',
+    title: 'Page not found — The Blue Bridge',
     description: 'This page could not be found.',
     noindex: true,
   },

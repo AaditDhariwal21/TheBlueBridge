@@ -13,7 +13,7 @@ interface QueriesLayoutProps {
   children: ReactNode;
 }
 
-/** The frame of every Queries page (ColumnsLayout, as on Blogs): "How to Ask the Community" on the left. */
+/** The frame of every Queries page (ColumnsLayout, as on Blogs): "How Queries Work" on the left. */
 export function QueriesLayout({ header, right, children }: QueriesLayoutProps) {
   // Warm the pages a click away, so following a link never shows a blank fallback.
   useEffect(() => {
@@ -26,7 +26,7 @@ export function QueriesLayout({ header, right, children }: QueriesLayoutProps) {
   return (
     <ColumnsLayout
       header={header}
-      left={{ label: 'How to Ask the Community', content: <HowQueriesWork /> }}
+      left={{ label: 'How Queries Work', content: <HowQueriesWork /> }}
       {...(right && { right })}
     >
       {children}

@@ -26,9 +26,9 @@ export function BlogsPage() {
       isFeed
       header={
         <FeedHeader
-          title="Insights"
-          subtitle="Articles, professional experience and industry perspectives from our members."
-          link={{ to: QUERIES_PATH, label: 'Have a question? Ask the Community' }}
+          title="Blogs"
+          subtitle="Stories, lessons and advice from the women of Jodhpur."
+          link={{ to: QUERIES_PATH, label: 'Have a question? Ask our ambassadors' }}
         />
       }
     >
@@ -50,7 +50,7 @@ export function BlogsPage() {
         }}
         onPublished={() => {
           setComposerOpen(false);
-          toast.success('Your article is published.');
+          toast.success('Your blog is published.');
           // The new row animates in, takes focus and scrolls into view.
         }}
       />

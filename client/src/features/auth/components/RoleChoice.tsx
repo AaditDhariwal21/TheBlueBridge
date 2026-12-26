@@ -7,7 +7,7 @@ const OPTIONS = [
   {
     value: 'member',
     label: 'Member',
-    description: 'Write articles, join discussions and ask the community questions.',
+    description: 'Write blogs, join discussions and ask the community questions.',
   },
   {
     value: 'ambassador',

@@ -39,7 +39,7 @@ export function describeNotification(n: NotificationItem): NotificationView {
         ...about(
           `${plural(count, 'new comment', 'new comments')} on`,
           blog?.blogTitle,
-          'your article, which is no longer available',
+          'your blog, which is no longer available',
         ),
         to: blogLink(CONVERSATION_ID),
       };
@@ -48,7 +48,7 @@ export function describeNotification(n: NotificationItem): NotificationView {
         ...about(
           `${plural(count, 'new reply', 'new replies')} to your comment on`,
           blog?.blogTitle,
-          'an article that’s no longer available',
+          'a blog that’s no longer available',
         ),
         to: blog?.commentId ? blogLink(commentDomId(blog.commentId)) : null,
       };

@@ -79,7 +79,7 @@ export async function listFeed(
 
 export async function getBlog(db: Db, avatarUrl: AvatarUrl, id: string): Promise<BlogDetailDto> {
   const row = blogId.safeParse(id).success ? await selectBlog(db, id) : undefined;
-  if (!row) throw new AppError('NOT_FOUND', 'This article doesn’t exist or was removed.');
+  if (!row) throw new AppError('NOT_FOUND', 'This blog doesn’t exist or was removed.');
   return { ...toBlogDto(row, avatarUrl), body: row.body, content: row.content };
 }
 
@@ -110,7 +110,7 @@ export async function createBlog(
   viewer: Viewer,
   input: CreateBlogInput,
 ): Promise<BlogDetailDto> {
-  if (!canWriteBlog(viewer)) throw new AppError('FORBIDDEN', 'You can’t write articles yet.');
+  if (!canWriteBlog(viewer)) throw new AppError('FORBIDDEN', 'You can’t write blogs yet.');
   if (!(await allCategoriesExist(db, input.categoryIds))) {
     throw validationError({ categoryIds: 'Choose categories from the list.' });
   }
@@ -139,7 +139,7 @@ export interface LiveBlog {
 
 export async function getLiveBlog(db: Db, id: string): Promise<LiveBlog> {
   const row = blogId.safeParse(id).success ? await selectBlogForWrite(db, id) : undefined;
-  if (!row) throw new AppError('NOT_FOUND', 'This article doesn’t exist or was removed.');
+  if (!row) throw new AppError('NOT_FOUND', 'This blog doesn’t exist or was removed.');
   return {
     id: row.blog_id,
     title: row.title,
@@ -159,7 +159,7 @@ export async function deleteBlog(db: Db, viewer: Viewer, id: string): Promise<vo
     );
   }
   if (!(await softDeleteBlog(db, id, viewer.id))) {
-    throw new AppError('NOT_FOUND', 'This article was already removed.');
+    throw new AppError('NOT_FOUND', 'This blog was already removed.');
   }
 }
 

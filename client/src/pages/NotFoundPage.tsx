@@ -36,7 +36,7 @@ export function NotFoundPage() {
             Back to home
           </Link>
           <Link to={BLOGS_PATH} className={buttonClasses({ variant: 'outline', size: 'lg' })}>
-            Read Insights
+            Read the blogs
           </Link>
         </div>
       </Container>

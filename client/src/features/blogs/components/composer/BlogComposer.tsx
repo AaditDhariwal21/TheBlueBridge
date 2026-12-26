@@ -70,7 +70,7 @@ interface BlogComposerProps {
 }
 
 /**
- * "Write an article". A native modal <dialog>: full-screen sheet on phones, a wide
+ * "Write a blog". A native modal <dialog>: full-screen sheet on phones, a wide
  * centred panel from `sm` up. The rest of the page is inert while it is open,
  * Escape closes it, and focus returns to the button that opened it.
  *
@@ -219,7 +219,7 @@ export function BlogComposer({ open, onClose, onPublished }: BlogComposerProps) 
             <CloseIcon className="size-5" />
           </button>
           <h2 id={headingId} className="flex-1 text-h3">
-            Write an article
+            Write a blog
           </h2>
           <Button type="submit" aria-disabled={publishing || undefined} className="px-4 sm:hidden">
             {publishing ? 'Publishing…' : 'Publish'}
@@ -270,7 +270,7 @@ export function BlogComposer({ open, onClose, onPublished }: BlogComposerProps) 
 
             <CategoryChoice
               legend="Categories"
-              hint="Choose every category your article is about."
+              hint="Choose every category your blog is about."
               mode="multiple"
               options={categories.status === 'ready' ? categories.categories : categories.status}
               onRetry={categories.retry}
@@ -284,7 +284,7 @@ export function BlogComposer({ open, onClose, onPublished }: BlogComposerProps) 
 
             <div className="flex flex-col gap-1.5">
               <span id={bodyLabelId} className="text-sm text-text-muted">
-                Your article
+                Your blog
               </span>
               {open && (
                 <Suspense fallback={<EditorSkeleton />}>
@@ -333,7 +333,7 @@ export function BlogComposer({ open, onClose, onPublished }: BlogComposerProps) 
 
           {status === 'error' && (
             <p role="alert" className="mt-6 text-sm text-danger">
-              {failure ?? 'Your article couldn’t be published. Please try again.'}
+              {failure ?? 'Your blog couldn’t be published. Please try again.'}
             </p>
           )}
         </div>

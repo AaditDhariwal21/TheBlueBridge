@@ -8,7 +8,7 @@ const LINK =
   'font-medium text-text underline decoration-accent-2-soft underline-offset-4 hover:decoration-text';
 
 interface JoinPromptProps {
-  /** What the viewer can't do yet, e.g. "comment" or "write an article". */
+  /** What the viewer can't do yet, e.g. "comment" or "write a blog". */
   action: string;
   className?: string;
 }

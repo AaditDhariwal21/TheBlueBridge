@@ -46,12 +46,6 @@ simplest correct option; no speculative features, no dead code.
 - Auth: `useAuth()` from `features/auth/authContext.ts`; mark a route `requiresAuth: true`
   to wrap it in `RequireAuth`. Show or hide controls with `features/auth/permissions.ts`, the
   client mirror of the server's policies (keep them in step). The API is what enforces them.
-- The Blogs section is shown to people as "Insights", and a blog as an "article", in every visible
-  string (API error messages included). Routes, API paths, code and the database keep `blogs`.
-- The Queries section is shown to people as "Ask the Community"; an item in it is still a "query"
-  ("Post a query", "My queries"). Routes, API paths, code and the database keep `queries`.
-- Site copy has no em dashes. No photographs or heritage motifs of Jodhpur: the site's imagery is
-  the bridge artwork (`src/assets/source/hero-bridge.jpg`).
 - Categories are called "categories" everywhere (never "areas"). Each has a `color` from the
   API, rendered as `CategoryDot` beside its name (and, in the Blogs area, as the tint of
   chips). Blogs have no imagery: no photos and no generated stand-ins. Colours map to tokens in `lib/categoryColor.ts`; never hard-code a

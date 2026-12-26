@@ -20,7 +20,7 @@ export function MyQueries() {
         <p>
           You haven’t asked or answered a query yet.{' '}
           <Link to={QUERIES_PATH} className="text-accent underline-offset-4 hover:underline">
-            Go to Ask the Community
+            Go to Queries
           </Link>
         </p>
       }

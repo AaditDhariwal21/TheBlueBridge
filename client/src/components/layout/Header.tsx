@@ -21,11 +21,10 @@ export function Header() {
       <Container className="flex h-header items-center justify-between">
         <Wordmark />
 
-        {/* The bell sits by the account link on wide screens, by the menu button below `lg`, where
-            the seven links no longer fit. */}
-        <div className="flex items-center gap-1 sm:gap-3 lg:gap-4">
-          <nav aria-label="Main" className="hidden lg:block">
-            <ul className="flex items-center gap-6 text-sm xl:gap-8">
+        {/* The bell sits by the account link on wide screens, by the menu button on phones. */}
+        <div className="flex items-center gap-1 sm:gap-3 md:gap-5">
+          <nav aria-label="Main" className="hidden sm:block">
+            <ul className="flex items-center gap-3.5 text-sm md:gap-8">
               {NAV_LINKS.map((link) => (
                 <li key={link.to}>
                   <NavItem {...link} />
@@ -36,7 +35,7 @@ export function Header() {
               </li>
             </ul>
           </nav>
-          <NotificationMenu className="lg:-mr-2.5" />
+          <NotificationMenu className="sm:-mr-2.5" />
           <MobileNav />
         </div>
       </Container>

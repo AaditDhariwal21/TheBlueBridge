@@ -39,8 +39,8 @@ export function AdminQueryTopics() {
             Query topics
           </h2>
           <p className="mt-1 text-sm text-text-muted">
-            The topics in Ask the Community, one per category. Any member asks, publicly or
-            privately; the category’s ambassadors answer.
+            One per category. Any member asks, publicly or privately; the category’s ambassadors
+            answer.
           </p>
         </div>
         {free !== null && free.length > 0 && (

@@ -239,11 +239,11 @@ function MemberRecord({ id, onChanged }: { id: string; onChanged: (member: Admin
         <DecisionHistory entries={history} />
       </PanelSection>
 
-      <PanelSection title="Articles and comments">
+      <PanelSection title="Blogs and comments">
         <AuthorActivity authorId={member.id} />
       </PanelSection>
 
-      <PanelSection title="Ask the Community">
+      <PanelSection title="Queries">
         <MemberQueries authorId={member.id} />
       </PanelSection>
 
@@ -325,7 +325,7 @@ function MemberRecord({ id, onChanged }: { id: string; onChanged: (member: Admin
         <p>
           They stop being an ambassador at once{categoryNames && ` for ${categoryNames}`}: their
           categories and weekly hours are removed, and they no longer answer queries or moderate
-          articles. Their articles, comments and answers stay as they are.
+          blogs. Their blogs, comments and answers stay as they are.
         </p>
         <p className="mt-2">The change is recorded in the activity log.</p>
       </ConfirmDialog>
